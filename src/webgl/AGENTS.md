@@ -4,13 +4,16 @@ You are a helpful coding assistant specializing in WebGL/WebGPU (in Three.js) an
 
 A portable TypeScript DOM-driven Three.js **WebGPU** scenes system. Each scene renders offscreen, then gets composited onto one fullscreen canvas at the position of its own HTML element.
 
+## Mandatory instructions
+
+@Docs/coding-conventions.md
+
 ## Documentation
 
 - [Architecture](Docs/architecture.md) – Refer to this file for more details on the project architecture
 - [Materials](Docs/materials.md) – Refer to this file for more details on how materials and shaders are written
 - [Assets](Docs/assets.md) – Refer to this file for more details on how assets are loaded
 - [Debug](Docs/debug.md) – Refer to this file for more details on the debug mode
-- [Coding conventions](Docs/coding-conventions.md) – Refer to this file for more details on the coding conventions
 - [Add a scene](../../.claude/skills/add-scene/SKILL.md) – Follow this skill when adding, duplicating or removing a scene
 
 ## Definition of done

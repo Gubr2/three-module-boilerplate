@@ -25,6 +25,8 @@ export default class Renderer {
       this.instance.inspector = this.inspector
     }
 
+    this.instance.debug.checkShaderErrors = !this.gl.isProd
+
     this.instance.setPixelRatio(this.gl.sizes.pixelRatio)
     this.instance.setSize(this.gl.sizes.width, this.gl.sizes.height)
   }
@@ -35,8 +37,10 @@ export default class Renderer {
     }
 
     // // // // // // // // // //
-    this.instance.setRenderTarget(null)
-    this.instance.render(this.gl.scene, this.gl.camera)
+    if (Object.keys(this.gl.manager.sceneInstances).length > 0) {
+      this.instance.setRenderTarget(null)
+      this.instance.render(this.gl.scene, this.gl.camera)
+    }
   }
 
   resize() {

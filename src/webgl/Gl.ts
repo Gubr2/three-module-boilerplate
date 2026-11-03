@@ -43,7 +43,7 @@ export default class Gl {
   events!: Record<string, () => void>
 
   // Change before production to remove debug and all its dependencies from being imported
-  private isProd: boolean = false
+  isProd: boolean = false
 
   constructor(_params?: Params) {
     /*

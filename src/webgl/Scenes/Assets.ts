@@ -146,8 +146,6 @@ export default class Assets {
 
           if (promises) {
             await Promise.all(promises)
-          } else {
-            console.warn(`[WebGPU] [ Scene: ${_scene} ] - No promises found for this async scene`)
           }
         }),
       )
