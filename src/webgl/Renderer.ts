@@ -2,7 +2,6 @@ import * as THREE from 'three/webgpu'
 
 import Gl from './Gl'
 import type _Scene from './Scenes/Instances/_Scene'
-import type { Inspector } from 'three/addons/inspector/Inspector.js'
 
 type LayerCanvas = {
   layer: number
@@ -23,43 +22,9 @@ type CompileProgress = {
   onProgress: (_progress: number) => void
 }
 
-type ExportParameter = {
-  object: Record<string, unknown>
-  property: string
-  initial: string
-}
-
-type InspectorItem = {
-  children: InspectorItem[]
-  itemRow: { children: HTMLElement[] }
-  userData: { parameter?: ExportParameter }
-}
-
-type InspectorList = InspectorItem & {
-  add: (_item: InspectorItem) => void
-  remove: (_item: InspectorItem) => void
-}
-
-type InspectorGroup = {
-  paramList: InspectorList
-}
-
-type InspectorInternals = {
-  parameters: {
-    paramList: InspectorList
-    groups: InspectorGroup[]
-  }
-}
-
-type InspectorGroupPrototype = {
-  _registerParameter: (_object: Record<string, unknown>, _property: string, _editor: unknown, _subItem: InspectorItem) => void
-}
-
 export default class Renderer {
   gl: Gl
   instance: THREE.WebGPURenderer
-  inspector?: Inspector
-  inspectorReady: Promise<void> = Promise.resolve()
   isMultiCanvas: boolean
   isCleared: boolean = false
   compileCamera: THREE.Camera
@@ -78,8 +43,6 @@ export default class Renderer {
 
   constructor() {
     this.gl = new Gl()
-
-    if (this.gl.isDebug) console.log('[WebGPU] [  G P U  ] -', `Tier ${this.gl.performance.tier?.tier} (${this.gl.performance.tier?.type})`, this.gl.performance.tier?.gpu ?? 'unknown GPU', this.gl.performance.tier)
 
     /*
       Canvas Mode
@@ -123,11 +86,6 @@ export default class Renderer {
     } else {
       this.gl.camera.layers.enableAll()
     }
-
-    /*
-      Debug
-    */
-    if (this.gl.isDebug) this.inspectorReady = this.setInspector()
   }
 
   /*
@@ -163,90 +121,6 @@ export default class Renderer {
     }
 
     return _canvas.getContext('2d')
-  }
-
-  /*
-    Inspector
-  */
-  async setInspector() {
-    const inspectorModule = await import('three/addons/inspector/Inspector.js')
-
-    this.inspector = new inspectorModule.Inspector()
-    this.instance.inspector = this.inspector
-
-    document.body.appendChild(this.inspector.domElement)
-
-    this.setExport()
-  }
-
-  /*
-    Export
-  */
-  setExport() {
-    if (!this.inspector) return
-
-    const inspector = this.inspector as unknown as InspectorInternals
-    const exportGroup = this.inspector.createParameters('Export')
-    const exportGroupInternals = exportGroup as unknown as InspectorGroup
-    const groupPrototype = Object.getPrototypeOf(exportGroup) as InspectorGroupPrototype
-    const registerParameter = groupPrototype._registerParameter
-
-    groupPrototype._registerParameter = function (this: InspectorGroupPrototype, _object, _property, _editor, _subItem) {
-      _subItem.userData.parameter = { object: _object, property: _property, initial: JSON.stringify(_object[_property]) }
-      registerParameter.call(this, _object, _property, _editor, _subItem)
-    }
-
-    exportGroup.add({ exportChanges: () => this.exportChanges() }, 'exportChanges').name('Export changes')
-    inspector.parameters.paramList.add(exportGroupInternals.paramList.children[0])
-    inspector.parameters.paramList.remove(exportGroupInternals.paramList)
-    inspector.parameters.groups.splice(inspector.parameters.groups.indexOf(exportGroupInternals), 1)
-  }
-
-  getMarkdown(_item: InspectorItem, _path: string[], _changes: string[], _depth: number) {
-    let markdown = ''
-
-    for (const child of _item.children) {
-      const label = (child.itemRow.children[0].textContent ?? '').trim()
-
-      if (child.userData.parameter) {
-        const value = child.userData.parameter.object[child.userData.parameter.property]
-        if (typeof value === 'function') continue
-
-        const current = JSON.stringify(value)
-
-        if (current === child.userData.parameter.initial) {
-          markdown += `- ${label}: \`${current}\`\n`
-        } else {
-          markdown += `- **${label}: \`${current}\`** (was \`${child.userData.parameter.initial}\`)\n`
-          _changes.push(`- ${[..._path, label].join(' / ')}: \`${child.userData.parameter.initial}\` → **\`${current}\`**`)
-        }
-      } else {
-        const folder = this.getMarkdown(child, [..._path, label], _changes, _depth + 1)
-        if (folder) markdown += `\n${'#'.repeat(Math.min(_depth, 6))} ${label}\n\n${folder}`
-      }
-    }
-
-    return markdown
-  }
-
-  exportChanges() {
-    const inspector = this.inspector as unknown as InspectorInternals
-    const changes: string[] = []
-    let settings = ''
-
-    for (const group of inspector.parameters.groups) {
-      const label = (group.paramList.itemRow.children[0].textContent ?? '').trim()
-      const folder = this.getMarkdown(group.paramList, [label], changes, 4)
-      if (folder) settings += `\n### ${label}\n\n${folder}`
-    }
-
-    const markdown = `# Debug settings\n\n## Changes\n\n${changes.length ? changes.join('\n') : 'No changes.'}\n\n## Settings\n${settings}`
-
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown' }))
-    link.download = 'debug-changes.md'
-    link.click()
-    URL.revokeObjectURL(link.href)
   }
 
   /*

@@ -36,17 +36,4 @@ export default class Materials {
 
     _mesh.material = material
   }
-
-  /*
-    Debug
-  */
-  setDebug(_folder: any) {
-    const folder = _folder.addFolder('Sample Material').close()
-
-    folder.addColor(this.settings.sample.uColorA, 'value').name('Color A')
-    folder.addColor(this.settings.sample.uColorB, 'value').name('Color B')
-    folder.add(this.settings.sample.uNoiseScale, 'value', 0, 4, 0.01).name('Noise Scale')
-    folder.add(this.settings.sample.uNoiseStrength, 'value', 0, 1, 0.01).name('Noise Strength')
-    folder.add(this.settings.sample.uSpeed, 'value', 0, 1, 0.01).name('Speed')
-  }
 }

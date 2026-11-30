@@ -41,7 +41,7 @@ export default class Manager {
   }
 
   setDebug() {
-    this.debugFolder = this.gl.renderer.inspector?.createParameters('Scenes').close()
+    this.debugFolder = this.gl.debug?.inspector.createParameters('Scenes').close()
 
     this.debugFolder.addButton({ add: () => this.add() }, 'add').name('Add All')
     this.debugFolder.addButton({ dispose: () => this.dispose() }, 'dispose').name('Dispose All')

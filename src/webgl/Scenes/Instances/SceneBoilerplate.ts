@@ -1,7 +1,6 @@
 import * as THREE from 'three/webgpu'
 
 import _Scene, { SceneParams } from './_Scene'
-import Materials from '../Materials'
 import { Fn, float, vec2, vec4, uv, texture, uniform, positionLocal } from 'three/tsl'
 
 export default class extends _Scene {
@@ -9,7 +8,6 @@ export default class extends _Scene {
   renderTarget: THREE.RenderTarget
   camera: THREE.PerspectiveCamera
   model?: THREE.Mesh
-  materials: Materials
   interface: Record<string, any>
   uniformsRenderPlane: Record<string, any>
 
@@ -22,11 +20,6 @@ export default class extends _Scene {
     this.interface = {
       //
     }
-
-    /* 
-      Materials
-    */
-    this.materials = new Materials()
 
     /* 
       Scene
@@ -105,15 +98,9 @@ export default class extends _Scene {
   setModels() {
     this.model = new THREE.Mesh(new THREE.PlaneGeometry(1, 1))
 
-    this.materials.setSampleMaterial(this.model)
+    this.gl.materials.setSampleMaterial(this.model)
 
     this.scene.add(this.model)
-  }
-
-  setDebug() {
-    super.setDebug()
-
-    this.materials.setDebug(this.debugFolder)
   }
 
   resize() {

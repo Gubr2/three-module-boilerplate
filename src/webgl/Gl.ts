@@ -12,9 +12,11 @@ import ShaderChunks from './Utils/ShaderChunks'
 import Dispose from './Utils/Dispose'
 import Misc from './Utils/Misc'
 import Performance from './Utils/Performance'
+import Debug from './Utils/Debug'
 
 import Assets from './Scenes/Assets'
 import Manager from './Scenes/Manager'
+import Materials from './Scenes/Materials'
 
 interface Params {
   canvases: HTMLCanvasElement[]
@@ -29,7 +31,6 @@ export default class Gl {
   params?: Params
   isLoaded: boolean = false
   isCompiling: boolean = false
-  isDestroyed: boolean = false
   didResizedBeforeWebglLoaded: boolean = false
   canvases!: HTMLCanvasElement[]
   assetsPath!: string
@@ -45,7 +46,8 @@ export default class Gl {
   assets!: Assets
   misc!: Misc
   performance!: Performance
-  debug?: any
+  debug?: Debug
+  materials!: Materials
   events!: Record<string, () => void>
   progress: number = 0
   progressWeights = { assets: 0.6, compile: 0.4 }
@@ -134,9 +136,19 @@ export default class Gl {
     this.renderer = new Renderer()
 
     /*
+      Debug
+    */
+    if (this.isDebug) this.debug = new Debug()
+
+    /*
       Scene Manager
     */
     this.manager = new Manager()
+
+    /*
+      Materials
+    */
+    this.materials = new Materials()
 
     /*
       Functions
@@ -161,7 +173,7 @@ export default class Gl {
   }
 
   async load(): Promise<void> {
-    await this.renderer.inspectorReady
+    await this.debug?.ready
     await this.renderer.init()
 
     /*
@@ -175,8 +187,6 @@ export default class Gl {
     this.setProgress(this.progressWeights.assets)
 
     await this.init()
-
-    if (this.isDestroyed) return
 
     this.isLoaded = true
 
@@ -215,8 +225,6 @@ export default class Gl {
     /*
       Start tick
     */
-    if (this.isDestroyed) return
-
     gsap.ticker.add(this.events.update)
 
     if (this.isDebug) console.log('[WebGPU] [ █ █ █ █ █ █ ] -', 'Initialized')
@@ -241,7 +249,6 @@ export default class Gl {
   }
 
   destroy(): void {
-    this.isDestroyed = true
     this.isLoaded = false
 
     if (this.events) {

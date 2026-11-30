@@ -34,7 +34,6 @@ Keep as-is unless there is a reason to change:
 - The `setDefaultScroll({ renderPlane, uniformsRenderPlane, trigger, endTrigger })` call behind `if (this.params?.isFollowingDom)`.
 - `if (this.gl.isDebug) this.setDebug()` at the end of the constructor.
 - `compile()`: `await this.gl.renderer.compileScene(this.scene, this.camera, this.renderTarget)`. Never call `compileAsync()` directly, or the compile is not counted in the loading progress (see Loading progress in `Docs/architecture.md`).
-- `this.materials = new Materials()` and `this.materials.setDebug(this.debugFolder)` in `setDebug()`.
 - `renderPipeline()`: `if (!this.state.isRendering) return`, then `setRenderTarget(this.renderTarget)` and `render(this.scene, this.camera)`.
 
 Change:
