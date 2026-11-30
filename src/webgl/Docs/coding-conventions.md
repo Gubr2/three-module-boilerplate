@@ -30,6 +30,29 @@ A local is allowed only when inlining would change behaviour or types:
 - the result of a getter that builds TSL nodes or does work
 - a cast, `const image = this.texture.image as HTMLImageElement`
 
+## Clarity over brevity
+
+Prefer code that reads plainly over code that is short. If spelling something out takes a few more lines but makes it easier to follow, write the longer version: an explicit `if` over a dense ternary chain, separate steps over one long expression, a named method over a clever one-liner.
+
+## Hardcode values that will not change
+
+When a value is used once and has no reason to vary, write it inline. Do not lift it into a variable, constant or setting just to give it a name.
+
+Not this:
+
+```ts
+const canvasSelector = '[data-gl-canvas]'
+const canvas = document.querySelector(canvasSelector)
+```
+
+This:
+
+```ts
+const canvas = document.querySelector('[data-gl-canvas]')
+```
+
+Give a value its own name only when it is reused, tuned (it belongs in `this.interface` or `settings`), or likely to change in one place for many uses.
+
 ## Comments
 
 The only comment allowed is a section title. Sections inside a class or a long method are separated by a title block holding a few words and nothing else:
