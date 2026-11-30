@@ -1,3 +1,5 @@
+import ScrollTrigger from 'gsap/ScrollTrigger'
+
 import Gl from '../Gl'
 
 import _Scene from './Instances/_Scene'
@@ -54,6 +56,7 @@ export default class Manager {
             endDom: _scene.endDom,
             isFollowingDom: true,
             id: _scene.name,
+            layer: 0,
           })
 
           break
@@ -100,13 +103,42 @@ export default class Manager {
       .filter((_scene) => _scene !== null)
   }
 
+  async replace() {
+    this.getSceneDoms()
+
+    await this.gl.assets.checkSceneDependenciesLoaded([...new Set(this.sceneDoms.map((_scene) => _scene.name).filter((_name) => _name !== undefined))])
+
+    this.dispose()
+    this.add()
+
+    this.gl.isCompiling = true
+
+    await this.gl.renderer.compile()
+
+    this.gl.isCompiling = false
+
+    ScrollTrigger.refresh()
+  }
+
   dispose() {
     for (const key in this.sceneInstances) {
-      this.gl.scene.remove(this.sceneInstances[key].renderPlane)
-      this.sceneInstances[key].dispose()
-    }
+      if (this.sceneInstances[key].params.lockDuringTransition) continue
 
-    this.sceneInstances = {}
+      this.remove(key)
+    }
+  }
+
+  destroy() {
+    for (const key in this.sceneInstances) {
+      this.remove(key)
+    }
+  }
+
+  remove(_key: string) {
+    this.gl.scene.remove(this.sceneInstances[_key].renderPlane)
+    this.sceneInstances[_key].dispose()
+
+    delete this.sceneInstances[_key]
   }
 
   resize() {

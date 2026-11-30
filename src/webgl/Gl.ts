@@ -11,12 +11,14 @@ import Mouse from './Utils/Mouse'
 import ShaderChunks from './Utils/ShaderChunks'
 import Dispose from './Utils/Dispose'
 import Misc from './Utils/Misc'
+import Performance from './Utils/Performance'
 
 import Assets from './Scenes/Assets'
 import Manager from './Scenes/Manager'
 
 interface Params {
-  canvas: HTMLCanvasElement
+  canvases: HTMLCanvasElement[]
+  assetsPath?: string
 }
 
 let instance: Gl | null = null
@@ -26,8 +28,11 @@ export default class Gl {
   isDebug: boolean = false
   params?: Params
   isLoaded: boolean = false
+  isCompiling: boolean = false
+  isDestroyed: boolean = false
   didResizedBeforeWebglLoaded: boolean = false
-  canvas?: HTMLCanvasElement
+  canvases!: HTMLCanvasElement[]
+  assetsPath!: string
   time!: Time
   sizes!: Sizes
   mouse!: Mouse
@@ -39,8 +44,13 @@ export default class Gl {
   manager!: Manager
   assets!: Assets
   misc!: Misc
+  performance!: Performance
   debug?: any
   events!: Record<string, () => void>
+  progress: number = 0
+  progressWeights = { assets: 0.6, compile: 0.4 }
+  onProgress?: (_progress: number) => void
+  onReady?: () => void
 
   // Change before production to remove debug and all its dependencies from being imported
   isProd: boolean = false
@@ -55,25 +65,28 @@ export default class Gl {
 
     instance = this
 
-    /* 
+    /*
       Params
     */
     this.params = _params
-
-    /*
-      Check if WebGL 2.0 is available
-    */
-    if (WebGL.isWebGL2Available()) {
-      this.setup()
-    } else {
-      // Fallback
-      console.log('[WebGPU] [   (╯︵╰,)   ] -', 'WebGL 2.0 is not available - initializing fallback.')
-
-      document.documentElement.classList.add('webgl-not-available')
-    }
   }
 
-  setup(): void {
+  async setup(): Promise<void> {
+    /*
+      WebGL 2.0 Check
+    */
+    if (!WebGL.isWebGL2Available()) {
+      console.warn('[WebGPU] [   (╯︵╰,)   ] -', 'WebGL 2.0 is not available - initializing fallback.')
+
+      document.documentElement.classList.add('webgl-not-available')
+
+      this.setProgress(1)
+
+      return
+    }
+
+    this.setProgress(0)
+
     /*
       Get Debug
     */
@@ -87,9 +100,16 @@ export default class Gl {
     this.didResizedBeforeWebglLoaded = false
 
     /*
-      Canvas
+      Canvases
     */
-    this.canvas = this.params?.canvas
+    this.canvases = this.params?.canvases ?? []
+    this.assetsPath = this.params?.assetsPath ?? ''
+
+    /*
+      Performance
+    */
+    this.performance = new Performance()
+    await this.performance.init()
 
     /*
       Utils
@@ -113,15 +133,10 @@ export default class Gl {
     */
     this.renderer = new Renderer()
 
-    /* 
+    /*
       Scene Manager
     */
     this.manager = new Manager()
-
-    /*
-      Assets
-    */
-    this.assets = new Assets()
 
     /*
       Functions
@@ -134,78 +149,111 @@ export default class Gl {
           this.didResizedBeforeWebglLoaded = true
         }
       },
+      update: () => this.update(),
     }
 
     window.addEventListener('resize', this.events.resize)
+
+    /*
+      Load
+    */
+    void this.load()
   }
 
-  load(): Promise<void> {
-    return new Promise((_resolve) => {
-      if (WebGL.isWebGL2Available()) {
-        this.assets.load().then(async () => {
-          await this.init()
+  async load(): Promise<void> {
+    await this.renderer.inspectorReady
+    await this.renderer.init()
 
-          this.isLoaded = true
+    /*
+      Assets
+    */
+    this.assets = new Assets()
+    this.assets.onProgress = (_progress) => this.setProgress(_progress * this.progressWeights.assets)
 
-          _resolve()
+    await this.assets.load()
 
-          /*
-            Fix accidental rescale before webgl is loaded
-            ↳ resize() already refreshes ScrollTrigger
-          */
-          if (this.didResizedBeforeWebglLoaded) {
-            this.resize()
-          } else {
-            ScrollTrigger.refresh()
-          }
-        })
-      } else {
-        // Fallback
-        _resolve()
-      }
-    })
+    this.setProgress(this.progressWeights.assets)
+
+    await this.init()
+
+    if (this.isDestroyed) return
+
+    this.isLoaded = true
+
+    this.onReady?.()
+
+    /*
+      Fix accidental rescale before webgl is loaded
+    */
+    if (this.didResizedBeforeWebglLoaded) {
+      this.resize()
+    } else {
+      ScrollTrigger.refresh()
+    }
   }
 
   async init(): Promise<void> {
-    await this.renderer.instance.init()
-
-    /* 
+    /*
       Add scenes
-      ↳ Before compilation, so every active scene has a pipeline to compile
     */
     this.manager.init()
 
-    /* 
+    /*
       Precompile active scenes
     */
-    for (const key in this.manager.sceneInstances) {
-      await this.manager.sceneInstances[key]?.compile?.()
-    }
+    await this.renderer.compile((_progress) => this.setProgress(this.progressWeights.assets + _progress * this.progressWeights.compile))
 
-    await this.renderer.instance.compileAsync(this.scene, this.camera)
+    this.setProgress(1)
 
     if (this.isDebug) console.log('[WebGPU] [  W O R L D  ] -', 'Compiled')
 
-    /* 
+    /*
       Load async assets after compilation
     */
     this.assets.loadAsync()
 
-    /* 
+    /*
       Start tick
     */
-    gsap.ticker.add(this.update.bind(this))
+    if (this.isDestroyed) return
+
+    gsap.ticker.add(this.events.update)
 
     if (this.isDebug) console.log('[WebGPU] [ █ █ █ █ █ █ ] -', 'Initialized')
   }
 
+  /*
+    Progress
+  */
+  setProgress(_progress: number): void {
+    this.progress = _progress
+
+    this.onProgress?.(this.progress)
+  }
+
   update(): void {
-    if (this.isLoaded) {
+    if (this.isLoaded && !this.isCompiling) {
       this.time.update()
       this.manager.update()
       this.renderer.update()
       this.mouse.update()
     }
+  }
+
+  destroy(): void {
+    this.isDestroyed = true
+    this.isLoaded = false
+
+    if (this.events) {
+      gsap.ticker.remove(this.events.update)
+      window.removeEventListener('resize', this.events.resize)
+    }
+
+    this.manager?.destroy()
+    this.mouse?.dispose()
+    this.renderer?.instance.dispose()
+
+    instance = null
   }
 
   resize(): void {

@@ -32,7 +32,7 @@ export default class Sizes {
   set() {
     this.width = window.innerWidth
     this.height = window.innerHeight
-    this.pixelRatio = Math.min(window.devicePixelRatio, 2)
+    this.pixelRatio = Math.min(window.devicePixelRatio, this.getMaxPixelRatio())
     this.aspect = this.width / this.height
 
     this.isDesktop = this.width >= this.breakpoints.tablet
@@ -43,13 +43,27 @@ export default class Sizes {
     this.isTouchDevice = window.matchMedia('(hover: none)').matches
   }
 
-  setResponsiveFov(_fov: number, _referenceAspect: number, _zoom = 1, _aspect = this.aspect, _isClamped = true) {
-    const fovInRadians = (_fov * Math.PI) / 180
-    let tanHalf = Math.tan(fovInRadians / 2) / _zoom
-
-    if (!_isClamped || _aspect < _referenceAspect) {
-      tanHalf = (tanHalf * _referenceAspect) / _aspect
+  /*
+    Pixel Ratio
+  */
+  getMaxPixelRatio() {
+    switch (this.gl.performance.tier?.tier) {
+      case 3:
+        return 1.5
+      case 2:
+        return 1.25
+      default:
+        return 1
     }
+  }
+
+  /*
+    Responsive FOV
+  */
+  setResponsiveFov(_fov: number, _referenceAspect: number, _zoom = 1, _aspect = this.aspect, _clamp: boolean | number = true) {
+    const fovInRadians = (_fov * Math.PI) / 180
+    const clampAspect = _clamp === true ? Infinity : _clamp === false ? _referenceAspect : _clamp
+    const tanHalf = (Math.tan(fovInRadians / 2) / _zoom) * (Math.min(Math.max(_aspect, _referenceAspect), clampAspect) / _aspect)
 
     return 2 * Math.atan(tanHalf) * (180 / Math.PI)
   }

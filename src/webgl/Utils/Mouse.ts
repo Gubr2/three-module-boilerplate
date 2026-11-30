@@ -157,8 +157,6 @@ export default class Mouse {
   }
 
   mouseleave() {
-    // this.default.set(0, 0)
-    // this.normalized.current.set(0, 0)
     this.direction.set(0, 0)
     this.pace.default = 0
     this.pace.separated.set(0, 0)
@@ -312,8 +310,6 @@ export default class Mouse {
       this.drag.pace.separated.x = 0
       this.drag.pace.separated.y = 0
     }
-
-    // console.log(this.drag.pace.default)
 
     // Set Normalized Previous
     this.normalized.previous.copy(this.normalized.current)
@@ -508,8 +504,6 @@ export default class Mouse {
       value.distance.default = MathUtils.damp(value.distance.default, this.drag.distance.default, amount, _delta)
       value.distance.separated.x = MathUtils.damp(value.distance.separated.x, this.drag.distance.separated.x, amount, _delta)
       value.distance.separated.y = MathUtils.damp(value.distance.separated.y, this.drag.distance.separated.y, amount, _delta)
-
-      // console.log(this.drag.pace.default)
 
       value.pace.default = MathUtils.damp(value.pace.default, this.drag.pace.default, amount, _delta)
       value.pace.separated.x = MathUtils.damp(value.pace.separated.x, this.drag.pace.separated.x, amount, _delta)

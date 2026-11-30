@@ -1,19 +1,22 @@
 import * as THREE from 'three/webgpu'
-// import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 // import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
-// import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
 // import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js'
 // import { FontLoader } from 'three/examples/jsm/loaders/FontLoader.js'
 
 import Gl from '../Gl'
+import type Sizes from '../Utils/Sizes'
 
-type Dependencies = 'all' | string[] | false
+type Dependencies = 'all' | string[] | false | 'dynamic'
 
 export default class Assets {
   gl: Gl
   textureLoader: THREE.TextureLoader
-  // gltfLoader: GLTFLoader
-  // ktx2Loader: KTX2Loader
+  ktx2Loader: KTX2Loader
+  dracoLoader: DRACOLoader
+  gltfLoader: GLTFLoader
   // hdrLoader: HDRLoader
   // exrLoader: EXRLoader
   // fontLoader: FontLoader
@@ -26,6 +29,13 @@ export default class Assets {
   fonts: Record<string, any>
   videos: Record<string, any>
 
+  deviceSpecificVariables: {
+    videos: {
+      breakpoint: keyof Sizes['breakpoints']
+      selector: string
+    }[]
+  }
+
   promises: Promise<void>[]
   promisesProgress: number
   promisesAsync: {
@@ -34,6 +44,7 @@ export default class Assets {
   }[]
   promisesAsyncProgress: number
   sortedAsyncPromises: Record<string, Promise<void>[]>
+  onProgress?: (_progress: number) => void
 
   constructor() {
     this.gl = new Gl()
@@ -41,14 +52,15 @@ export default class Assets {
     /* 
       Path
     */
-    this.path = ''
+    this.path = this.gl.assetsPath
 
     /* 
       Loaders
     */
     this.textureLoader = new THREE.TextureLoader()
-    //  this.gltfLoader = new GLTFLoader()
-    // this.ktx2Loader = new KTX2Loader()
+    this.ktx2Loader = new KTX2Loader().setTranscoderPath(this.path + 'basis/').detectSupport(this.gl.renderer.instance)
+    this.dracoLoader = new DRACOLoader().setDecoderPath(this.path + 'draco/gltf/')
+    this.gltfLoader = new GLTFLoader().setKTX2Loader(this.ktx2Loader).setDRACOLoader(this.dracoLoader)
     // this.hdrLoader = new HDRLoader()
     // this.exrLoader = new EXRLoader()
     // this.fontLoader = new FontLoader()
@@ -61,6 +73,13 @@ export default class Assets {
     this.videos = {}
     this.hdris = {}
     this.fonts = {}
+
+    /*
+      Device Specific Variables
+    */
+    this.deviceSpecificVariables = {
+      videos: [],
+    }
 
     /* 
       Promises
@@ -91,6 +110,11 @@ export default class Assets {
       )
 
       /* 
+        Load Dynamic
+      */
+      this.loadDynamic()
+
+      /* 
         Await
       */
       await Promise.all(this.promises)
@@ -119,8 +143,58 @@ export default class Assets {
     })
   }
 
+  /*
+    Dynamic
+  */
+  loadDynamic() {
+    document.querySelectorAll('[data-gl-texture-src]').forEach((_element) => {
+      const src = _element.getAttribute('data-gl-texture-src')
+
+      if (!src) return
+      if (this.textures[src]) return
+
+      const isKtx2 = /\.ktx2(?:[?#]|$)/i.test(src)
+
+      this.textures[src] = isKtx2 ? new THREE.CompressedTexture([], 0, 0) : new THREE.Texture()
+
+      this.customLoader(
+        src,
+        isKtx2 ? this.ktx2Loader : this.textureLoader,
+        (_result: THREE.Texture) => {
+          this.textures[src].copy(_result)
+          this.textures[src].colorSpace = THREE.SRGBColorSpace
+          this.textures[src].anisotropy = this.gl.renderer.instance.getMaxAnisotropy()
+        },
+        'dynamic',
+      )
+    })
+
+    document.querySelectorAll('[data-gl-video-src]').forEach((_element) => {
+      const src = _element.getAttribute('data-gl-video-src')
+
+      if (!src) return
+      if (this.videos[src]) return
+      if (this.deviceSpecificVariables.videos.some((_video) => this.gl.sizes.width < this.gl.sizes.breakpoints[_video.breakpoint] && _element.matches(_video.selector))) return
+
+      this.videos[src] = new THREE.VideoTexture(document.createElement('video'))
+
+      this.customVideoLoader(
+        src,
+        undefined,
+        (_result: THREE.VideoTexture) => {
+          _result.generateMipmaps = false
+          _result.colorSpace = THREE.SRGBColorSpace
+          _result.anisotropy = this.gl.renderer.instance.getMaxAnisotropy()
+          _result.image.loop = true
+        },
+        'dynamic',
+        this.videos[src],
+      )
+    })
+  }
+
   private checkIfMandatory(_sceneDependencies: Dependencies) {
-    if (_sceneDependencies === 'all') {
+    if (_sceneDependencies === 'all' || _sceneDependencies === 'dynamic') {
       return true
       // Scene dependency must be placed in an array
     } else if (Array.isArray(_sceneDependencies)) {
@@ -137,21 +211,9 @@ export default class Assets {
     ↳ For example during page transitions
   */
   async checkSceneDependenciesLoaded(_scenes: string[]) {
-    return new Promise<void>(async (_resolve) => {
-      if (!_scenes.length) return _resolve()
+    this.loadDynamic()
 
-      await Promise.all(
-        _scenes.map(async (_scene) => {
-          const promises = this.sortedAsyncPromises[_scene]
-
-          if (promises) {
-            await Promise.all(promises)
-          }
-        }),
-      )
-
-      _resolve()
-    })
+    await Promise.all([...this.promises, ..._scenes.flatMap((_scene) => this.sortedAsyncPromises[_scene] ?? [])])
   }
 
   /* 
@@ -230,17 +292,12 @@ export default class Assets {
     }
   }
 
-  customVideoLoader(_mandatoryPath: string, _asyncHighQualityPath: string | undefined, _target: (result: THREE.VideoTexture, isMandatory: boolean) => void, _sceneDependencies: Dependencies) {
+  customVideoLoader(_mandatoryPath: string, _asyncHighQualityPath: string | undefined, _target: (result: THREE.VideoTexture, isMandatory: boolean) => void, _sceneDependencies: Dependencies, _reservedTexture?: THREE.VideoTexture) {
     const isMandatory = this.checkIfMandatory(_sceneDependencies)
 
     const loader = () =>
       new Promise<void>(async (_resolve, _reject) => {
-        const mandatoryVideo = document.createElement('video')
-        mandatoryVideo.preload = 'auto'
-        mandatoryVideo.muted = true
-        mandatoryVideo.playsInline = true
-
-        const video = document.createElement('video')
+        const video: HTMLVideoElement = _reservedTexture?.image ?? document.createElement('video')
         video.preload = 'auto'
         video.muted = true
         video.playsInline = true
@@ -249,11 +306,16 @@ export default class Assets {
           const responseMandatory = await fetch(_mandatoryPath)
           const blobMandatory = await responseMandatory.blob()
 
-          mandatoryVideo.src = URL.createObjectURL(blobMandatory)
           video.src = URL.createObjectURL(blobMandatory)
 
-          const texture = new THREE.VideoTexture(video)
-          texture.userData.mandatoryVideo = new THREE.VideoTexture(mandatoryVideo)
+          if (video.readyState < 1) {
+            await new Promise((_loaded) => {
+              video.addEventListener('loadedmetadata', _loaded, { once: true })
+              video.addEventListener('error', _loaded, { once: true })
+            })
+          }
+
+          const texture = _reservedTexture ?? new THREE.VideoTexture(video)
           texture.needsUpdate = true
 
           _target(texture, isMandatory)
@@ -298,6 +360,8 @@ export default class Assets {
 
   private logProgress(_path: string) {
     this.promisesProgress++
+
+    if (!this.gl.isLoaded) this.onProgress?.(this.promisesProgress / this.promises.length)
 
     if (this.gl.isDebug) console.info(`[WebGPU] [ ${this.promisesProgress}/${this.promises.length} asset loaded ] -`, _path)
   }

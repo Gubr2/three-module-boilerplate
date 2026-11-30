@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 
-interface CustomAnimationMixer {
+export interface CustomAnimationMixer {
   mixer: THREE.AnimationMixer | null
   root: THREE.Object3D | THREE.Group
   duration: number

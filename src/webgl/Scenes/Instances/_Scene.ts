@@ -5,16 +5,19 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import Gl from '../../Gl'
 
 export interface SceneParams {
-  dom: HTMLElement
+  dom?: HTMLElement
   endDom?: HTMLElement | null
   isFollowingDom?: boolean
   id: string
+  layer?: number
+  lockDuringTransition?: boolean
+  deferredCompile?: boolean
 }
 
 interface ScrollParams {
   renderPlane: THREE.Mesh<THREE.PlaneGeometry, THREE.NodeMaterial>
   uniformsRenderPlane: Record<string, any>
-  trigger: HTMLElement
+  trigger?: HTMLElement
   endTrigger?: HTMLElement | null
 }
 
@@ -46,6 +49,11 @@ export default class _Scene {
   }
   enterScroll?: gsap.core.Tween
   leaveScroll?: gsap.core.Tween
+  renderingScroll?: ScrollTrigger
+  defaultScrollParams?: ScrollParams
+  cameraOffsetScroll?: gsap.core.Tween
+  cameraOffsetInvertedScroll?: gsap.core.Tween
+  defaultScrollResources: Array<gsap.core.Tween> = []
 
   constructor(_params: SceneParams) {
     gsap.registerPlugin(ScrollTrigger)
@@ -84,6 +92,7 @@ export default class _Scene {
 
     this.renderPlane.frustumCulled = false
     this.renderPlane.matrixAutoUpdate = false
+    this.renderPlane.layers.set(this.params.layer ?? 0)
 
     /* 
       Scroll Camera Offset
@@ -131,33 +140,83 @@ export default class _Scene {
     // Turn of automtic rendering and let it be handled by the scroll trigger
     this.updateIsRendering(false)
 
-    this.gsapResources.push(
-      ScrollTrigger.create({
-        trigger: this.params.dom,
-        endTrigger: this.params.endDom,
-        start: () => `top-=${this.gl.sizes.height / 2} bottom`,
-        end: () => `bottom+=${this.gl.sizes.height / 2} top`,
-        invalidateOnRefresh: true,
-        // markers: true,
+    this.renderingScroll = ScrollTrigger.create({
+      trigger: this.params.dom,
+      endTrigger: this.params.endDom,
+      start: () => `top bottom`,
+      end: () => `bottom top`,
+      invalidateOnRefresh: true,
 
-        onEnter: () => {
-          this.updateIsRendering(true)
-        },
-        onEnterBack: () => {
-          this.updateIsRendering(true)
-        },
-        onLeave: () => {
-          this.updateIsRendering(false)
-        },
-        onLeaveBack: () => {
-          this.updateIsRendering(false)
-        },
-        onRefresh: (_self) => {
-          const scrollState = _self.scroll()
-          this.updateIsRendering(scrollState >= _self.start && scrollState < _self.end)
-        },
-      }),
-    )
+      onEnter: () => {
+        this.updateIsRendering(true)
+      },
+      onEnterBack: () => {
+        this.updateIsRendering(true)
+      },
+      onLeave: () => {
+        this.updateIsRendering(false)
+      },
+      onLeaveBack: () => {
+        this.updateIsRendering(false)
+      },
+      onRefresh: (_self) => {
+        const scrollState = _self.scroll()
+        this.updateIsRendering(scrollState >= _self.start && scrollState < _self.end)
+      },
+    })
+
+    this.gsapResources.push(this.renderingScroll)
+  }
+
+  /*
+    Update DOM
+  */
+  updateDom(_dom: HTMLElement | 'fixed', _endDom: HTMLElement | null = null) {
+    if (this.renderingScroll) this.killResources([this.renderingScroll])
+    this.renderingScroll = undefined
+
+    this.killResources(this.defaultScrollResources)
+    this.defaultScrollResources = []
+    this.enterScroll = undefined
+    this.leaveScroll = undefined
+    this.cameraOffsetScroll = undefined
+    this.cameraOffsetInvertedScroll = undefined
+
+    if (_dom === 'fixed') {
+      this.params.dom = undefined
+      this.params.endDom = null
+      this.params.isFollowingDom = false
+
+      this.getBounds()
+
+      this.scrollCameraOffset.default = 0
+      this.scrollCameraOffset.inverted = 0
+      this.defaultScrollParams?.uniformsRenderPlane.uPosition.value.set(0, 0)
+
+      this.resize()
+
+      return
+    }
+
+    this.params.dom = _dom
+    this.params.endDom = _endDom
+    this.params.isFollowingDom = true
+
+    this.getBounds()
+    this.setRenderingOnScroll()
+
+    if (this.defaultScrollParams) {
+      this.setDefaultScroll({ ...this.defaultScrollParams, trigger: _dom, endTrigger: _endDom })
+    }
+
+    this.resize()
+
+    ScrollTrigger.refresh()
+  }
+
+  killResources(_resources: Array<{ kill: () => void }>) {
+    _resources.forEach((_item) => _item.kill())
+    this.gsapResources = this.gsapResources.filter((_item) => !_resources.includes(_item))
   }
 
   getBounds() {
@@ -210,6 +269,9 @@ export default class _Scene {
     This can be changed to regular by using the this.scrollCameraOffset variable manually
   */
   setDefaultScroll(_params: ScrollParams) {
+    this.defaultScrollParams = _params
+    this.defaultScrollResources = []
+
     // Enter
     // ↳ Move in
     // ↳ Compensate for tall devices, where the screen height gets greater than the sticky container height
@@ -234,7 +296,7 @@ export default class _Scene {
       },
     )
 
-    this.gsapResources.push(this.enterScroll)
+    this.defaultScrollResources.push(this.enterScroll)
 
     // Leave
     // ↳ Move out
@@ -260,7 +322,7 @@ export default class _Scene {
       },
     )
 
-    this.gsapResources.push(this.leaveScroll)
+    this.defaultScrollResources.push(this.leaveScroll)
 
     // Set default value
     if (!this.state.isRendering) {
@@ -272,60 +334,55 @@ export default class _Scene {
     // this.renderPlane.material.uniforms.uPosition.value.y = -999999
 
     // Scroll Camera Offset
-    this.gsapResources.push(
-      gsap.fromTo(
-        this.scrollCameraOffset,
-        {
-          default: 0,
+    this.cameraOffsetScroll = gsap.fromTo(
+      this.scrollCameraOffset,
+      {
+        default: 0,
+      },
+      {
+        default: () => Math.max(this.bounds.height - this.gl.sizes.height, 0),
+        ease: 'none',
+        immediateRender: false,
+        scrollTrigger: {
+          invalidateOnRefresh: true,
+          scrub: true,
+          trigger: _params.trigger,
+          start: () => 'top top',
+          end: () => `top+=${Math.max(this.bounds.height - this.gl.sizes.height, 0)} top`,
         },
-        {
-          default: () => Math.max(this.bounds.height - this.gl.sizes.height, 0),
-          ease: 'none',
-          immediateRender: false,
-          scrollTrigger: {
-            invalidateOnRefresh: true,
-            scrub: true,
-            trigger: _params.trigger,
-            start: () => 'top top',
-            end: () => `top+=${Math.max(this.bounds.height - this.gl.sizes.height, 0)} top`,
-            // markers: true,
-          },
-        },
-      ),
+      },
     )
 
-    this.gsapResources.push(
-      gsap.fromTo(
-        this.scrollCameraOffset,
-        {
-          inverted: () => Math.max(this.bounds.height - this.gl.sizes.height, 0),
+    this.defaultScrollResources.push(this.cameraOffsetScroll)
+
+    this.cameraOffsetInvertedScroll = gsap.fromTo(
+      this.scrollCameraOffset,
+      {
+        inverted: () => Math.max(this.bounds.height - this.gl.sizes.height, 0),
+      },
+      {
+        inverted: 0,
+        ease: 'none',
+        immediateRender: false,
+        scrollTrigger: {
+          invalidateOnRefresh: true,
+          scrub: true,
+          trigger: _params.trigger,
+          start: () => 'top top',
+          end: () => `top+=${Math.max(this.bounds.height - this.gl.sizes.height, 0)} top`,
         },
-        {
-          inverted: 0,
-          ease: 'none',
-          immediateRender: false,
-          scrollTrigger: {
-            invalidateOnRefresh: true,
-            scrub: true,
-            trigger: _params.trigger,
-            start: () => 'top top',
-            end: () => `top+=${Math.max(this.bounds.height - this.gl.sizes.height, 0)} top`,
-            // markers: true,
-          },
-        },
-      ),
+      },
     )
+
+    this.defaultScrollResources.push(this.cameraOffsetInvertedScroll)
+    this.gsapResources.push(this.enterScroll, this.leaveScroll, this.cameraOffsetScroll, this.cameraOffsetInvertedScroll)
   }
 
   setDebug() {
-    this.debugFolder = this.gl.manager.debugFolder.addFolder('Scene: ' + this.params.id.charAt(0).toUpperCase() + this.params.id.slice(1))
+    this.debugFolder = this.gl.manager.debugFolder.addFolder('Scene: ' + this.params.id.charAt(0).toUpperCase() + this.params.id.slice(1)).close()
   }
 
-  async compile() {
-    return new Promise<void>(async (_resolve) => {
-      _resolve() // Placeholder in case the scene will not have a compile step
-    })
-  }
+  async compile() {}
 
   renderPipeline() {}
 
