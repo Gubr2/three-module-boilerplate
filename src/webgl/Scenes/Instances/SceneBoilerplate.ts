@@ -1,13 +1,15 @@
 import * as THREE from 'three/webgpu'
 
 import _Scene, { SceneParams } from './_Scene'
-import { Fn, float, vec2, vec3, vec4, uv, texture, uniform, positionLocal } from 'three/tsl'
+import Materials from '../Materials'
+import { Fn, float, vec2, vec4, uv, texture, uniform, positionLocal } from 'three/tsl'
 
 export default class extends _Scene {
   scene: THREE.Scene
   renderTarget: THREE.RenderTarget
   camera: THREE.PerspectiveCamera
   model?: THREE.Mesh
+  materials: Materials
   interface: Record<string, any>
   uniformsRenderPlane: Record<string, any>
 
@@ -20,6 +22,11 @@ export default class extends _Scene {
     this.interface = {
       //
     }
+
+    /* 
+      Materials
+    */
+    this.materials = new Materials()
 
     /* 
       Scene
@@ -64,7 +71,7 @@ export default class extends _Scene {
       return vec4(pos, 0.0, 1.0)
     })()
 
-    this.renderPlane.material.fragmentNode = texture(this.renderTarget.texture, uv())
+    this.renderPlane.material.colorNode = texture(this.renderTarget.texture, uv())
 
     /* 
       Camera
@@ -96,12 +103,17 @@ export default class extends _Scene {
   }
 
   setModels() {
-    const material = new THREE.MeshBasicNodeMaterial()
-    material.colorNode = vec3(uv(), 0.0)
+    this.model = new THREE.Mesh(new THREE.PlaneGeometry(1, 1))
 
-    this.model = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material)
+    this.materials.setSampleMaterial(this.model)
 
     this.scene.add(this.model)
+  }
+
+  setDebug() {
+    super.setDebug()
+
+    this.materials.setDebug(this.debugFolder)
   }
 
   resize() {
@@ -126,13 +138,7 @@ export default class extends _Scene {
   }
 
   async compile() {
-    return new Promise<void>(async (_resolve) => {
-      this.gl.renderer.instance.setRenderTarget(this.renderTarget)
-
-      await this.gl.renderer.instance.compileAsync(this.scene, this.camera)
-
-      _resolve()
-    })
+    await this.gl.renderer.compileScene(this.scene, this.camera, this.renderTarget)
   }
 
   renderPipeline() {
