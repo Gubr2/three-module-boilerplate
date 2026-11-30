@@ -3,6 +3,18 @@
 Source: `../ob2026/src/webgl` (main, last webgl commit `13ed050`, 26 Nov 2026).
 Target: `src/webgl` on `ts-webgpu` (last commit `63cc3fe`, 3 Nov 2026).
 
+## Status
+
+Done on `port-ob2026-architecture`. Changes from the plan below, as decided:
+
+- One canvas draws directly with no copy step. Two or more canvases switch on the ob2026 offscreen setup, with `scene.params.layer` as the canvas index.
+- No post-processing: no `RenderPipeline`, FXAA or `postPlane`.
+- Host modules replaced with gsap ticker, window resize, `onProgress` / `onReady` and `assetsPath`.
+- ob2026's rendering margin (`top bottom` / `bottom top`).
+- KawaseBlur left out. three 0.187.0 and detect-gpu added.
+- `Scenes/Materials.ts` added with `setSampleMaterial()` on the boilerplate model.
+- `updateDom('fixed')` calls `resize()`, so it goes full screen straight away.
+
 Both use `three/webgpu` + TSL, so the core files port directly. The work is separating the generic architecture from ob2026's site-specific scenes, materials and host dependencies.
 
 ## What changed in ob2026 (generic, to port)

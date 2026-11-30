@@ -30,16 +30,17 @@ Keep as-is unless there is a reason to change:
 - The `scene` named `'Scene: ' + <Id>`, so it is identifiable in the Inspector.
 - `this.renderTarget`, a `THREE.RenderTarget` sized `bounds.viewWidth / viewHeight × sizes.pixelRatio`.
 - `uniformsRenderPlane` with `uScale` and `uPosition`, the `THREE.NodeMaterial` on `renderPlane` with `transparent = true`, and its `vertexNode` including the `if (this.params?.isFollowingDom)` branch.
-- `renderPlane.material.fragmentNode = texture(this.renderTarget.texture, uv())`.
+- `renderPlane.material.colorNode = texture(this.renderTarget.texture, uv())`.
 - The `setDefaultScroll({ renderPlane, uniformsRenderPlane, trigger, endTrigger })` call behind `if (this.params?.isFollowingDom)`.
 - `if (this.gl.isDebug) this.setDebug()` at the end of the constructor.
-- `compile()`: `setRenderTarget(this.renderTarget)`, then `await compileAsync(this.scene, this.camera)`.
+- `compile()`: `await this.gl.renderer.compileScene(this.scene, this.camera, this.renderTarget)`. Never call `compileAsync()` directly, or the compile is not counted in the loading progress (see Loading progress in `Docs/architecture.md`).
+- `this.materials = new Materials()` and `this.materials.setDebug(this.debugFolder)` in `setDebug()`.
 - `renderPipeline()`: `if (!this.state.isRendering) return`, then `setRenderTarget(this.renderTarget)` and `render(this.scene, this.camera)`.
 
 Change:
 
 - `this.interface`: every tunable value of the scene (sizes, strengths, colours, durations). Read it as `this.interface.x` everywhere, never through a local alias.
-- `setModels()`: the actual content, with materials built from `three/tsl` nodes (see `Docs/materials.md`).
+- `setModels()`: the actual content. Build its materials as `set<Name>Material(_mesh)` methods in `Scenes/Materials.ts`, following `setSampleMaterial()` (see `Docs/materials.md`).
 - The camera, if the scene needs a different one.
 - `update()`: keep `if (!this.state.isRendering) return` as the first line, then per-frame animation driven by `this.gl.time.elapsed` / `.delta`.
 - `resize()`: `super.resize()` first, then resize the render target, update `uPosition.value.x` and `uScale.value`, and update the camera. Leave `uPosition.value.y` to the scroll tweens.
@@ -64,10 +65,13 @@ case 'name':
     endDom: _scene.endDom,
     isFollowingDom: true,
     id: _scene.name,
+    layer: 0,
   })
 
   break
 ```
+
+`layer` is the index of the canvas the scene is composited onto when `Gl` gets more than one canvas, and is ignored with a single canvas (see One canvas or several in `Docs/architecture.md`). Add `deferredCompile: true` for a scene below the fold so it compiles after the first frame, and `lockDuringTransition: true` for one that must survive `Manager.replace()`.
 
 `isFollowingDom: false` makes a fullscreen scene with screen-sized bounds and no scroll tweens. It must call `this.updateIsRendering(true)` in its constructor: `_Scene` starts every scene with `state.isRendering = false` and only the scroll trigger turns it on, so a non-DOM scene otherwise renders nothing.
 
@@ -75,7 +79,7 @@ Done when the case string equals the `data-gl-scene*` value character for charac
 
 ## 4. Declare assets
 
-If the scene needs assets, add them in `Assets.load()` with `customLoader(path, loader, onLoad, ['name'])` so they are mandatory only on pages carrying this scene. `onLoad` receives `(_result)`. Uncomment the loader it needs, both its import and its instance in the `Assets` constructor (GLTF, KTX2, HDR, EXR and Font are pre-written and commented out). Assets used by every page take `'all'`; anything that can arrive late takes `false`.
+If the scene needs assets, add them in `Assets.load()` with `customLoader(path, loader, onLoad, ['name'])` so they are mandatory only on pages carrying this scene. `onLoad` receives `(_result)`. GLTF (with KTX2 and Draco), KTX2 and plain textures are ready to use; HDR, EXR and Font are commented out, so uncomment both the import and the instance in the `Assets` constructor if the scene needs one. Textures and videos set on the page with `data-gl-texture-src` / `data-gl-video-src` load on their own (see `Docs/assets.md`). Assets used by every page take `'all'`; anything that can arrive late takes `false`.
 
 Done when the dependency array holds the same scene name as step 1.
 
@@ -83,7 +87,7 @@ Done when the dependency array holds the same scene name as step 1.
 
 1. `npm run lint` and `npm run typecheck` pass with no errors.
 2. Open the page with `?debug` in whatever dev server the host project uses and confirm:
-   - The console shows `[WebGPU]` logs for `Assets loaded`, `Compiled` and `Initialized`, with no warning about a missing end scene.
+   - The console shows `[WebGPU]` logs for `Assets loaded`, a `Compile` line for the scene, `Compiled` and `Initialized`, with no warning about a missing end scene. A `deferredCompile` scene logs its `Compile` line after `Initialized`.
    - The scene's render plane sits exactly over its DOM element.
    - Scrolling past the element starts and stops its rendering, and the plane slides in and out.
    - Resizing the window keeps the plane locked to the element.
