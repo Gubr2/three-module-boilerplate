@@ -30,9 +30,15 @@ A local is allowed only when inlining would change behaviour or types:
 - the result of a getter that builds TSL nodes or does work
 - a cast, `const image = this.texture.image as HTMLImageElement`
 
-## Clarity over brevity
+## Clear code, no extra code
 
-Prefer code that reads plainly over code that is short. If spelling something out takes a few more lines but makes it easier to follow, write the longer version: an explicit `if` over a dense ternary chain, separate steps over one long expression, a named method over a clever one-liner.
+Two separate questions: how much to build, and how to write what you build.
+
+**Build only what the task needs.** No features, options or configurability nobody asked for. No error handling or validation for cases that can't happen; trust internal code and only validate at system boundaries (user input, external APIs). No shared helpers, utilities or base classes for something used once. No cleanup of code the task doesn't touch.
+
+**Write what you build so it reads plainly.** Within that scope, choose the clearer form even when it takes a few more lines: an explicit `if` over a chain of ternaries, separate steps over one long expression. Splitting a long method into named steps is fine, even if each step is called once. Comments are limited to section titles, so a method name is often the only place to say what a block does.
+
+To tell the two apart, ask whether the extra lines add behaviour or only make existing behaviour easier to read. Lines that add behaviour need the task to ask for them. Lines that only make it easier to read are welcome.
 
 ## Hardcode values that will not change
 
@@ -79,19 +85,3 @@ oxlint runs the local rules in `lint/rules.js` plus `no-unused-vars`. Write code
 - `scene-super-call`: `resize()` and `dispose()` in a scene call `super.resize()` and `super.dispose()`
 - `scene-rendering-guard`: `update()` and `renderPipeline()` in a scene open with `if (!this.state.isRendering) return`
 - `gsap-tracked`: a timeline, a tween with a `scrollTrigger`, or a `ScrollTrigger.create()` in a scene goes into `this.gsapResources` or is killed in `dispose()`
-
-## Over-engineering
-Avoid over-engineering. Only make changes that are directly requested or clearly
-necessary. Keep solutions simple and focused:
-
-- Scope: Don't add features, refactor code, or make "improvements" beyond what was
-  asked. A bug fix doesn't need surrounding code cleaned up. A simple feature doesn't need
-  extra configurability.
-
-- Defensive coding: Don't add error handling, fallbacks, or validation for scenarios
-  that can't happen. Trust internal code and framework guarantees. Only validate at system
-  boundaries (user input, external APIs).
-
-- Abstractions: Don't create helpers, utilities, or abstractions for one-time
-  operations. Don't design for hypothetical future requirements. The right amount of
-  complexity is the minimum needed for the current task.
