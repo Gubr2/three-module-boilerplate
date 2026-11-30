@@ -10,9 +10,9 @@ If you ever write a new shaderchunk (`Fn`), always check if there is not a nativ
 
 `Scenes/Materials.ts` holds the materials scenes apply to their meshes. `Gl.setup()` creates one instance, reached everywhere as `this.gl.materials`, so its settings are shared by every scene that uses it.
 
-- `settings` groups the uniforms of each material under its name (`settings.sample.uColorA`).
-- A `set<Name>Material(_mesh)` method builds a node material and assigns it to the mesh. It reads assets from `this.gl.assets` and uniforms from `this.settings`.
+- `settings` groups the uniforms of each material under its name (`settings.<name>.uColor`). It starts empty.
+- A `set<Name>Material(_mesh)` method builds a node material and assigns it to the mesh. It reads assets from `this.gl.assets` and uniforms from `this.settings`. Assets are available because scenes call it after the mandatory assets have loaded.
 
-`setSampleMaterial()` is the reference: a two-colour gradient over the mesh UVs, distorted by the scrolling `noise` texture. `SceneBoilerplate` applies it to its model in `setModels()` with `this.gl.materials.setSampleMaterial(this.model)`. Its `noise` texture is read when the method runs, which is after the mandatory assets have loaded.
+`setSampleMaterial()` is the reference: a `MeshBasicNodeMaterial` that outputs the mesh UVs as colour. `SceneBoilerplate` applies it to its model in `setModels()` with `this.gl.materials.setSampleMaterial(this.model)`.
 
 Add a new material as another `settings` entry and `set<Name>Material()` method. Materials are disposed with the scene's meshes in the scene's `dispose()` traversal.

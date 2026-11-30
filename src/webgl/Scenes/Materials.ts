@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { float, mix, texture, time, uniform, uv } from 'three/tsl'
+import { uv, vec3 } from 'three/tsl'
 
 import Gl from '../Gl'
 
@@ -13,15 +13,7 @@ export default class Materials {
     /*
       Settings
     */
-    this.settings = {
-      sample: {
-        uColorA: uniform(new THREE.Color(0x2b3a67)),
-        uColorB: uniform(new THREE.Color(0xff8a5b)),
-        uNoiseScale: uniform(float(0.5)),
-        uNoiseStrength: uniform(float(0.4)),
-        uSpeed: uniform(float(0.05)),
-      },
-    }
+    this.settings = {}
   }
 
   /*
@@ -30,9 +22,7 @@ export default class Materials {
   setSampleMaterial(_mesh: THREE.Mesh) {
     const material = new THREE.MeshBasicNodeMaterial()
 
-    const noise = texture(this.gl.assets.textures.noise, uv().mul(this.settings.sample.uNoiseScale).add(time.mul(this.settings.sample.uSpeed))).r
-
-    material.colorNode = mix(this.settings.sample.uColorA, this.settings.sample.uColorB, uv().y.add(noise.sub(0.5).mul(this.settings.sample.uNoiseStrength)).saturate())
+    material.colorNode = vec3(uv(), 0.0)
 
     _mesh.material = material
   }
