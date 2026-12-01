@@ -1,4 +1,4 @@
-import * as THREE from 'three/webgpu'
+import * as THREE from 'three'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
@@ -15,7 +15,7 @@ export interface SceneParams {
 }
 
 interface ScrollParams {
-  renderPlane: THREE.Mesh<THREE.PlaneGeometry, THREE.NodeMaterial>
+  renderPlane: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
   uniformsRenderPlane: Record<string, any>
   trigger?: HTMLElement
   endTrigger?: HTMLElement | null
@@ -39,7 +39,7 @@ export default class _Scene {
     viewHeight: number
     viewAspect: number
   }
-  renderPlane: THREE.Mesh<THREE.PlaneGeometry, THREE.NodeMaterial>
+  renderPlane: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
   gsapResources: Array<any>
   disposableFunctions: Record<string, (...args: any[]) => void>
   debugFolder: any
@@ -406,7 +406,7 @@ export default class _Scene {
       Remove debug folder
     */
     if (this.debugFolder) {
-      this.debugFolder.hide() // TODO: Remove, when destroy API will be added to inspector
+      this.debugFolder.destroy()
     }
   }
 }

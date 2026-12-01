@@ -1,4 +1,4 @@
-import { Timer } from 'three/webgpu'
+import { Timer } from 'three'
 
 export default class Time {
   timer: Timer

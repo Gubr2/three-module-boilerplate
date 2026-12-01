@@ -9,7 +9,7 @@
 
 Paths are built from `this.path`, which is the `assetsPath` passed to `Gl` (empty by default), so they resolve against the host project's public asset root: `static/` here, as in `this.path + 'textures/noise.webp'`.
 
-`Assets` is built in `Gl.load()` after `renderer.init()`, so `KTX2Loader.detectSupport()` can read the backend. The GLTF, KTX2 and Draco loaders are ready to use:
+`Assets` is built in `Gl.load()`, after `Renderer`, so `KTX2Loader.detectSupport()` can read the renderer's capabilities. The GLTF, KTX2 and Draco loaders are ready to use:
 
 - `ktx2Loader` uses the Basis transcoder in `static/basis/`
 - `dracoLoader` uses the WASM decoder in `static/draco/gltf/`, decoded in web workers

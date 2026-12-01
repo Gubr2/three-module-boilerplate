@@ -1,6 +1,6 @@
 ---
 name: add-scene
-description: Add a new WebGPU scene to this boilerplate. Wires a DOM element to a _Scene subclass, registers it in the Manager and gives it assets. Use when asked to add, duplicate or remove a scene, or when a new [data-gl-scene] element needs something rendered into it.
+description: Add a new WebGL scene to this boilerplate. Wires a DOM element to a _Scene subclass, registers it in the Manager and gives it assets. Use when asked to add, duplicate or remove a scene, or when a new [data-gl-scene] element needs something rendered into it.
 ---
 
 # Add a scene
@@ -27,10 +27,10 @@ Copy `src/webgl/Scenes/Instances/SceneBoilerplate.ts` to `src/webgl/Scenes/Insta
 Keep as-is unless there is a reason to change:
 
 - `export default class extends _Scene` and `super(_params)` first in the constructor. It fills `this.bounds`, `this.state` and `this.renderPlane`.
-- The `scene` named `'Scene: ' + <Id>`, so it is identifiable in the Inspector.
-- `this.renderTarget`, a `THREE.RenderTarget` sized `bounds.viewWidth / viewHeight × sizes.pixelRatio`.
-- `uniformsRenderPlane` with `uScale` and `uPosition`, the `THREE.NodeMaterial` on `renderPlane` with `transparent = true`, and its `vertexNode` including the `if (this.params?.isFollowingDom)` branch.
-- `renderPlane.material.colorNode = texture(this.renderTarget.texture, uv())`.
+- The `scene` named `'Scene: ' + <Id>`, so it is identifiable in the debug logs.
+- `this.renderTarget`, a `THREE.WebGLRenderTarget` sized `bounds.viewWidth / viewHeight × sizes.pixelRatio`.
+- `uniformsRenderPlane` with `uScale`, `uPosition` and `uTexture` (the render target's texture), passed as `uniforms` to the `THREE.ShaderMaterial` on `renderPlane` with `transparent: true`.
+- The render plane shaders: the vertex shader with its `IS_FOLLOWING_DOM` block (defined only when `this.params?.isFollowingDom`), and the fragment shader sampling `uTexture` and ending with `#include <tonemapping_fragment>` and `#include <colorspace_fragment>`.
 - The `setDefaultScroll({ renderPlane, uniformsRenderPlane, trigger, endTrigger })` call behind `if (this.params?.isFollowingDom)`.
 - `if (this.gl.isDebug) this.setDebug()` at the end of the constructor.
 - `compile()`: `await this.gl.renderer.compileScene(this.scene, this.camera, this.renderTarget)`. Never call `compileAsync()` directly, or the compile is not counted in the loading progress (see Loading progress in `Docs/architecture.md`).
@@ -47,7 +47,7 @@ Change:
 
 While writing it:
 
-- New uniforms are `u`-prefixed (`uProgress: uniform(0)`).
+- New uniforms are `u`-prefixed (`uProgress: new THREE.Uniform(0)`).
 - Every timeline, scroll-triggered tween or ScrollTrigger goes into `this.gsapResources`.
 - Event handlers are stored in `this.disposableFunctions.name` before `addEventListener`, and removed with the same reference in `dispose()`.
 
@@ -86,7 +86,7 @@ Done when the dependency array holds the same scene name as step 1.
 
 1. `npm run lint` and `npm run typecheck` pass with no errors.
 2. Open the page with `?debug` in whatever dev server the host project uses and confirm:
-   - The console shows `[WebGPU]` logs for `Assets loaded`, a `Compile` line for the scene, `Compiled` and `Initialized`, with no warning about a missing end scene. A `deferredCompile` scene logs its `Compile` line after `Initialized`.
+   - The console shows `[WebGL]` logs for `Assets loaded`, a `Compile` line for the scene, `Compiled` and `Initialized`, with no warning about a missing end scene. A `deferredCompile` scene logs its `Compile` line after `Initialized`.
    - The scene's render plane sits exactly over its DOM element.
    - Scrolling past the element starts and stops its rendering, and the plane slides in and out.
    - Resizing the window keeps the plane locked to the element.

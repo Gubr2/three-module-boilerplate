@@ -27,7 +27,7 @@ A local is allowed only when inlining would change behaviour or types:
 - `const camera = this.camera` after a null check, when it is used inside a callback (TypeScript drops the check inside closures)
 - an indexed lookup, `const entry = this.entries[_name]`
 - a value kept before its source changes, `const previous = this.activeIndex`
-- the result of a getter that builds TSL nodes or does work
+- the result of a getter that does work
 - a cast, `const image = this.texture.image as HTMLImageElement`
 
 ## Clear code, no extra code
@@ -79,7 +79,7 @@ oxlint runs the local rules in `lint/rules.js` plus `no-unused-vars`. Write code
 - `no-interface-alias`: no local aliases of `this.interface` properties
 - `no-unused-vars`: no unused imports or variables
 - `param-prefix`: every function, callback and `catch` parameter starts with `_`
-- `uniform-prefix`: every `uniform()`, `uniformArray()`, `uniformTexture()` and `uniformCubeTexture()` is stored under a `u`-prefixed name
+- `uniform-prefix`: every `new THREE.Uniform()` is stored under a `u`-prefixed name, and so is every key of a `uniforms: { … }` object
 - `base-class-prefix`: a project class used after `extends` starts with `_`
 - `no-inline-listener`: `addEventListener` gets a stored reference (`this.disposableFunctions.name`, `this.events.name`), never an inline or bound function
 - `scene-super-call`: `resize()` and `dispose()` in a scene call `super.resize()` and `super.dispose()`

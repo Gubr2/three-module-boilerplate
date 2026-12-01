@@ -41,10 +41,10 @@ export default class Manager {
   }
 
   setDebug() {
-    this.debugFolder = this.gl.debug?.inspector.createParameters('Scenes').close()
+    this.debugFolder = this.gl.debug?.gui.addFolder('Scenes').close()
 
-    this.debugFolder.addButton({ add: () => this.add() }, 'add').name('Add All')
-    this.debugFolder.addButton({ dispose: () => this.dispose() }, 'dispose').name('Dispose All')
+    this.debugFolder.add({ add: () => this.add() }, 'add').name('Add All')
+    this.debugFolder.add({ dispose: () => this.dispose() }, 'dispose').name('Dispose All')
   }
 
   add() {
@@ -85,7 +85,7 @@ export default class Manager {
 
           // If no end scene found, warn
           if (!end) {
-            console.warn(`[WebGPU] [Scene: ${_scene.dataset.glSceneStart}] - No end scene found for start scene`)
+            console.warn(`[WebGL] [Scene: ${_scene.dataset.glSceneStart}] - No end scene found for start scene`)
 
             return null
           }

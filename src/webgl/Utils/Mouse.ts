@@ -1,4 +1,4 @@
-import { Vector2, MathUtils } from 'three/webgpu'
+import { Vector2, MathUtils } from 'three'
 
 import Gl from '../Gl'
 

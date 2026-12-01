@@ -1,5 +1,5 @@
 import WebGL from 'three/addons/capabilities/WebGL.js'
-import * as THREE from 'three/webgpu'
+import * as THREE from 'three'
 import gsap from 'gsap'
 import ScrollTrigger from 'gsap/ScrollTrigger'
 
@@ -78,7 +78,7 @@ export default class Gl {
       WebGL 2.0 Check
     */
     if (!WebGL.isWebGL2Available()) {
-      console.warn('[WebGPU] [   (╯︵╰,)   ] -', 'WebGL 2.0 is not available - initializing fallback.')
+      console.warn('[WebGL] [   (╯︵╰,)   ] -', 'WebGL 2.0 is not available - initializing fallback.')
 
       document.documentElement.classList.add('webgl-not-available')
 
@@ -174,7 +174,6 @@ export default class Gl {
 
   async load(): Promise<void> {
     await this.debug?.ready
-    await this.renderer.init()
 
     /*
       Assets
@@ -215,7 +214,7 @@ export default class Gl {
 
     this.setProgress(1)
 
-    if (this.isDebug) console.log('[WebGPU] [  W O R L D  ] -', 'Compiled')
+    if (this.isDebug) console.log('[WebGL] [  W O R L D  ] -', 'Compiled')
 
     /*
       Load async assets after compilation
@@ -227,7 +226,7 @@ export default class Gl {
     */
     gsap.ticker.add(this.events.update)
 
-    if (this.isDebug) console.log('[WebGPU] [ █ █ █ █ █ █ ] -', 'Initialized')
+    if (this.isDebug) console.log('[WebGL] [ █ █ █ █ █ █ ] -', 'Initialized')
   }
 
   /*
@@ -241,10 +240,14 @@ export default class Gl {
 
   update(): void {
     if (this.isLoaded && !this.isCompiling) {
+      this.debug?.stats.begin()
+
       this.time.update()
       this.manager.update()
       this.renderer.update()
       this.mouse.update()
+
+      this.debug?.stats.end()
     }
   }
 

@@ -1,4 +1,4 @@
-import * as THREE from 'three/webgpu'
+import * as THREE from 'three'
 
 import Gl from './Gl'
 import type _Scene from './Scenes/Instances/_Scene'
@@ -6,7 +6,6 @@ import type _Scene from './Scenes/Instances/_Scene'
 type LayerCanvas = {
   layer: number
   element: HTMLCanvasElement
-  target: THREE.CanvasTarget
   ctx: ImageBitmapRenderingContext | CanvasRenderingContext2D | null
   isCleared: boolean
 }
@@ -24,15 +23,13 @@ type CompileProgress = {
 
 export default class Renderer {
   gl: Gl
-  instance: THREE.WebGPURenderer
+  instance: THREE.WebGLRenderer
   isMultiCanvas: boolean
   isCleared: boolean = false
   compileCamera: THREE.Camera
 
   offscreenCanvas: OffscreenCanvas | null = null
-  offscreenTarget?: THREE.CanvasTarget
   canUseBitmapTransfer: boolean = false
-  isWebGPU: boolean = false
   layerCanvases: LayerCanvas[] = []
 
   compilations = new WeakMap<object, Promise<void>>()
@@ -54,8 +51,8 @@ export default class Renderer {
     /*
       Instance
     */
-    this.instance = new THREE.WebGPURenderer({
-      canvas: this.isMultiCanvas ? ((this.offscreenCanvas ?? undefined) as HTMLCanvasElement | undefined) : this.gl.canvases[0],
+    this.instance = new THREE.WebGLRenderer({
+      canvas: this.isMultiCanvas ? (this.offscreenCanvas ?? undefined) : this.gl.canvases[0],
       powerPreference: 'high-performance',
       alpha: true,
       antialias: false,
@@ -78,29 +75,12 @@ export default class Renderer {
       Layer Canvases
     */
     if (this.isMultiCanvas) {
-      this.offscreenTarget = this.instance.getCanvasTarget()
-
-      this.layerCanvases = this.gl.canvases.map((_element, _index) => ({ layer: _index, element: _element, target: new THREE.CanvasTarget(_element), ctx: null, isCleared: false }))
+      this.layerCanvases = this.gl.canvases.map((_element, _index) => ({ layer: _index, element: _element, ctx: this.getCopyCtx(_element), isCleared: false }))
 
       this.layerCanvases.forEach((_canvas) => this.resizeLayerCanvas(_canvas))
     } else {
       this.gl.camera.layers.enableAll()
     }
-  }
-
-  /*
-    Init
-  */
-  async init() {
-    await this.instance.init()
-
-    if (!this.isMultiCanvas) return
-
-    this.isWebGPU = 'isWebGPUBackend' in this.instance.backend
-
-    if (this.isWebGPU) return
-
-    this.layerCanvases.forEach((_canvas) => (_canvas.ctx = this.getCopyCtx(_canvas.element)))
   }
 
   setOffscreenCanvas() {
@@ -137,7 +117,7 @@ export default class Renderer {
 
     this.compileProgress = null
 
-    if (this.gl.isDebug) console.log('[WebGPU] [ C O M P I L E D ] -', 'Mandatory scenes and composite compiled', `(${(performance.now() - start).toFixed(1)}ms)`)
+    if (this.gl.isDebug) console.log('[WebGL] [ C O M P I L E D ] -', 'Mandatory scenes and composite compiled', `(${(performance.now() - start).toFixed(1)}ms)`)
 
     void this.compileDeferred()
   }
@@ -198,7 +178,7 @@ export default class Renderer {
       await scene.compile()
     }
 
-    if (this.gl.isDebug) console.log('[WebGPU] [ C O M P I L E D ] -', 'Deferred scenes compiled', `(${(performance.now() - start).toFixed(1)}ms)`)
+    if (this.gl.isDebug) console.log('[WebGL] [ C O M P I L E D ] -', 'Deferred scenes compiled', `(${(performance.now() - start).toFixed(1)}ms)`)
   }
 
   /*
@@ -232,7 +212,7 @@ export default class Renderer {
     return compilation
   }
 
-  compileScene(_scene: THREE.Object3D, _camera: THREE.Camera, _target: THREE.RenderTarget | null) {
+  compileScene(_scene: THREE.Object3D, _camera: THREE.Camera, _target: THREE.WebGLRenderTarget | null) {
     if (this.compileCounter) {
       this.compileCounter.total++
 
@@ -246,7 +226,7 @@ export default class Renderer {
     return compilation
   }
 
-  async runCompileScene(_scene: THREE.Object3D, _camera: THREE.Camera, _target: THREE.RenderTarget | null) {
+  async runCompileScene(_scene: THREE.Object3D, _camera: THREE.Camera, _target: THREE.WebGLRenderTarget | null) {
     const start = performance.now()
 
     this.instance.setRenderTarget(_target)
@@ -260,7 +240,7 @@ export default class Renderer {
       this.compileProgress.onProgress(Math.min(1, this.compileProgress.done / this.compileProgress.total))
     }
 
-    if (this.gl.isDebug) console.info('[WebGPU] [ Compile ] -', _scene.name || _scene.type, _target ? 'render target' : 'canvas', `(${(performance.now() - start).toFixed(1)}ms)`)
+    if (this.gl.isDebug) console.info('[WebGL] [ Compile ] -', _scene.name || _scene.type, _target ? 'render target' : 'canvas', `(${(performance.now() - start).toFixed(1)}ms)`)
   }
 
   /*
@@ -307,28 +287,14 @@ export default class Renderer {
 
     this.instance.setRenderTarget(null)
 
-    if (this.isWebGPU) this.drawWebGPU(_canvas, isRendering)
-    else this.drawWebGL(_canvas, isRendering)
-
-    _canvas.isCleared = !isRendering
-  }
-
-  drawWebGPU(_canvas: LayerCanvas, _isRendering: boolean) {
-    this.instance.setCanvasTarget(_canvas.target)
-
-    if (_isRendering) this.renderLayer(_canvas.layer)
-    else this.instance.clear(true, false, false)
-
-    if (this.offscreenTarget) this.instance.setCanvasTarget(this.offscreenTarget)
-  }
-
-  drawWebGL(_canvas: LayerCanvas, _isRendering: boolean) {
-    if (_isRendering) {
+    if (isRendering) {
       this.renderLayer(_canvas.layer)
       this.copyOffscreenTo(_canvas)
     } else {
       this.clearCopy(_canvas)
     }
+
+    _canvas.isCleared = !isRendering
   }
 
   copyOffscreenTo(_canvas: LayerCanvas) {
@@ -336,7 +302,7 @@ export default class Renderer {
       _canvas.ctx.transferFromImageBitmap(this.offscreenCanvas.transferToImageBitmap())
     } else if (_canvas.ctx instanceof CanvasRenderingContext2D) {
       _canvas.ctx.globalCompositeOperation = 'copy'
-      _canvas.ctx.drawImage(this.instance.domElement as unknown as CanvasImageSource, 0, 0, _canvas.element.width, _canvas.element.height)
+      _canvas.ctx.drawImage(this.instance.domElement, 0, 0, _canvas.element.width, _canvas.element.height)
     }
   }
 
@@ -364,7 +330,8 @@ export default class Renderer {
   }
 
   resizeLayerCanvas(_canvas: LayerCanvas) {
-    _canvas.target.setDrawingBufferSize(this.gl.sizes.width, this.gl.sizes.height, this.gl.sizes.pixelRatio)
+    _canvas.element.width = Math.floor(this.gl.sizes.width * this.gl.sizes.pixelRatio)
+    _canvas.element.height = Math.floor(this.gl.sizes.height * this.gl.sizes.pixelRatio)
     _canvas.element.style.width = `${this.gl.sizes.width}px`
     _canvas.element.style.height = `${this.gl.sizes.height}px`
     _canvas.isCleared = false

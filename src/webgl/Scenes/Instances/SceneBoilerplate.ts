@@ -1,11 +1,10 @@
-import * as THREE from 'three/webgpu'
+import * as THREE from 'three'
 
 import _Scene, { SceneParams } from './_Scene'
-import { Fn, float, vec2, vec4, uv, texture, uniform, positionLocal } from 'three/tsl'
 
 export default class extends _Scene {
   scene: THREE.Scene
-  renderTarget: THREE.RenderTarget
+  renderTarget: THREE.WebGLRenderTarget
   camera: THREE.PerspectiveCamera
   model?: THREE.Mesh
   interface: Record<string, any>
@@ -31,7 +30,7 @@ export default class extends _Scene {
     /* 
       Render Target
     */
-    this.renderTarget = new THREE.RenderTarget(this.bounds.viewWidth * this.gl.sizes.pixelRatio, this.bounds.viewHeight * this.gl.sizes.pixelRatio, {
+    this.renderTarget = new THREE.WebGLRenderTarget(this.bounds.viewWidth * this.gl.sizes.pixelRatio, this.bounds.viewHeight * this.gl.sizes.pixelRatio, {
       // depthBuffer: false,
       // stencilBuffer: false,
     })
@@ -40,31 +39,49 @@ export default class extends _Scene {
       Render Plane
     */
     this.uniformsRenderPlane = {
-      uScale: uniform(vec2(this.bounds.viewWidth / this.gl.sizes.width, this.bounds.viewHeight / this.gl.sizes.height)),
-      uPosition: uniform(vec2(this.bounds.left / this.gl.sizes.width, this.bounds.top / this.gl.sizes.height)),
+      uScale: new THREE.Uniform(new THREE.Vector2(this.bounds.viewWidth / this.gl.sizes.width, this.bounds.viewHeight / this.gl.sizes.height)),
+      uPosition: new THREE.Uniform(new THREE.Vector2(this.bounds.left / this.gl.sizes.width, this.bounds.top / this.gl.sizes.height)),
+      uTexture: new THREE.Uniform(this.renderTarget.texture),
     }
 
-    this.renderPlane.material = new THREE.NodeMaterial()
-    this.renderPlane.material.transparent = true
+    this.renderPlane.material = new THREE.ShaderMaterial({
+      transparent: true,
+      uniforms: this.uniformsRenderPlane,
+      defines: this.params?.isFollowingDom ? { IS_FOLLOWING_DOM: '' } : {},
+      vertexShader: /* glsl */ `
+        uniform vec2 uScale;
+        uniform vec2 uPosition;
 
-    this.renderPlane.material.vertexNode = Fn(() => {
-      const pos = positionLocal.xy.mul(2.0)
+        varying vec2 vUv;
 
-      // Skip if not needed on compile step
-      if (this.params?.isFollowingDom) {
-        // Scale
-        pos.x.mulAssign(this.uniformsRenderPlane.uScale.x)
-        pos.y.mulAssign(this.uniformsRenderPlane.uScale.y)
+        void main() {
+          vec2 pos = position.xy * 2.0;
 
-        // Position
-        pos.x.addAssign(float(-1.0).add(this.uniformsRenderPlane.uPosition.x.mul(2)).add(this.uniformsRenderPlane.uScale.x))
-        pos.y.subAssign(this.uniformsRenderPlane.uPosition.y.mul(2.0))
-      }
+          #ifdef IS_FOLLOWING_DOM
+            pos *= uScale;
 
-      return vec4(pos, 0.0, 1.0)
-    })()
+            pos.x += -1.0 + uPosition.x * 2.0 + uScale.x;
+            pos.y -= uPosition.y * 2.0;
+          #endif
 
-    this.renderPlane.material.colorNode = texture(this.renderTarget.texture, uv())
+          vUv = uv;
+
+          gl_Position = vec4(pos, 0.0, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uTexture;
+
+        varying vec2 vUv;
+
+        void main() {
+          gl_FragColor = texture2D(uTexture, vUv);
+
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+    })
 
     /* 
       Camera

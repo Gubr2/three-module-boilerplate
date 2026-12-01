@@ -1,72 +1,72 @@
+import type GUI from 'three/addons/libs/lil-gui.module.min.js'
+import type Stats from 'three/addons/libs/stats.module.js'
+
 import Gl from '../Gl'
 
 export default class Debug {
   gl: Gl
-  inspector: any
+  gui!: GUI
+  stats!: Stats
   ready: Promise<void>
 
   constructor() {
     this.gl = new Gl()
 
-    console.log('[WebGPU] [  G P U  ] -', `Tier ${this.gl.performance.tier?.tier} (${this.gl.performance.tier?.type})`, this.gl.performance.tier?.gpu ?? 'unknown GPU', this.gl.performance.tier)
+    console.log('[WebGL] [  G P U  ] -', `Tier ${this.gl.performance.tier?.tier} (${this.gl.performance.tier?.type})`, this.gl.performance.tier?.gpu ?? 'unknown GPU', this.gl.performance.tier)
 
-    /*
-      Inspector
-    */
-    this.ready = this.setInspector()
+    this.ready = this.setPanels()
   }
 
-  async setInspector() {
-    const inspectorModule = await import('three/addons/inspector/Inspector.js')
+  async setPanels() {
+    /*
+      GUI
+    */
+    const guiModule = await import('three/addons/libs/lil-gui.module.min.js')
 
-    this.inspector = new inspectorModule.Inspector()
-    this.gl.renderer.instance.inspector = this.inspector
+    this.gui = new guiModule.GUI({ title: 'Debug' })
 
-    document.body.appendChild(this.inspector.domElement)
+    /*
+      Stats
+    */
+    const statsModule = await import('three/addons/libs/stats.module.js')
 
-    this.setExport()
+    this.stats = new statsModule.default()
+
+    document.body.appendChild(this.stats.dom)
+
+    /*
+      Export
+    */
+    this.gui.add({ exportChanges: () => this.exportChanges() }, 'exportChanges').name('Export changes')
   }
 
   /*
     Export
   */
-  setExport() {
-    const exportGroup = this.inspector.createParameters('Export')
-    const groupPrototype = Object.getPrototypeOf(exportGroup)
-    const registerParameter = groupPrototype._registerParameter
-
-    groupPrototype._registerParameter = function (_object: any, _property: string, _editor: any, _subItem: any) {
-      _subItem.userData.parameter = { object: _object, property: _property, initial: JSON.stringify(_object[_property]) }
-      registerParameter.call(this, _object, _property, _editor, _subItem)
-    }
-
-    exportGroup.add({ exportChanges: () => this.exportChanges() }, 'exportChanges').name('Export changes')
-    this.inspector.parameters.paramList.add(exportGroup.paramList.children[0])
-    this.inspector.parameters.paramList.remove(exportGroup.paramList)
-    this.inspector.parameters.groups.splice(this.inspector.parameters.groups.indexOf(exportGroup), 1)
-  }
-
-  getMarkdown(_item: any, _path: string[], _changes: string[], _depth: number) {
+  getMarkdown(_folder: GUI, _path: string[], _changes: string[], _depth: number) {
     let markdown = ''
 
-    for (const child of _item.children) {
-      const label = child.itemRow.children[0].textContent.trim()
+    for (const child of _folder.children) {
+      if ('_title' in child) {
+        const folder = this.getMarkdown(child, [..._path, child._title], _changes, _depth + 1)
 
-      if (child.userData.parameter) {
-        const value = child.userData.parameter.object[child.userData.parameter.property]
-        if (typeof value === 'function') continue
+        if (folder) markdown += `\n${'#'.repeat(Math.min(_depth, 6))} ${child._title}\n\n${folder}`
 
-        const current = JSON.stringify(value)
+        continue
+      }
 
-        if (current === child.userData.parameter.initial) {
-          markdown += `- ${label}: \`${current}\`\n`
-        } else {
-          markdown += `- **${label}: \`${current}\`** (was \`${child.userData.parameter.initial}\`)\n`
-          _changes.push(`- ${[..._path, label].join(' / ')}: \`${child.userData.parameter.initial}\` → **\`${current}\`**`)
-        }
+      const value = child.getValue()
+
+      if (typeof value === 'function') continue
+
+      const current = JSON.stringify(value)
+      const initial = JSON.stringify(child.initialValue)
+
+      if (current === initial) {
+        markdown += `- ${child._name}: \`${current}\`\n`
       } else {
-        const folder = this.getMarkdown(child, [..._path, label], _changes, _depth + 1)
-        if (folder) markdown += `\n${'#'.repeat(Math.min(_depth, 6))} ${label}\n\n${folder}`
+        markdown += `- **${child._name}: \`${current}\`** (was \`${initial}\`)\n`
+        _changes.push(`- ${[..._path, child._name].join(' / ')}: \`${initial}\` → **\`${current}\`**`)
       }
     }
 
@@ -75,13 +75,7 @@ export default class Debug {
 
   exportChanges() {
     const changes: string[] = []
-    let settings = ''
-
-    for (const group of this.inspector.parameters.groups) {
-      const label = group.paramList.itemRow.children[0].textContent.trim()
-      const folder = this.getMarkdown(group.paramList, [label], changes, 4)
-      if (folder) settings += `\n### ${label}\n\n${folder}`
-    }
+    const settings = this.getMarkdown(this.gui, [], changes, 3)
 
     const markdown = `# Debug settings\n\n## Changes\n\n${changes.length ? changes.join('\n') : 'No changes.'}\n\n## Settings\n${settings}`
 

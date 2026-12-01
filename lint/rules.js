@@ -245,16 +245,14 @@ const noInlineListener = {
   },
 }
 
-const UNIFORM_FACTORIES = ['uniform', 'uniformArray', 'uniformTexture', 'uniformCubeTexture']
-
 const isUniformCall = (_node) => {
-  if (_node?.type !== 'CallExpression') return false
+  if (_node?.type !== 'NewExpression') return false
 
   const callee = _node.callee
 
-  if (callee.type === 'Identifier') return UNIFORM_FACTORIES.includes(callee.name)
+  if (callee.type === 'Identifier') return callee.name === 'Uniform'
 
-  return callee.type === 'MemberExpression' && !callee.computed && UNIFORM_FACTORIES.includes(callee.property.name)
+  return callee.type === 'MemberExpression' && !callee.computed && callee.property.name === 'Uniform'
 }
 
 const getKeyName = (_node) => {
@@ -263,6 +261,8 @@ const getKeyName = (_node) => {
 
   return null
 }
+
+const isUniformsObject = (_node) => _node.parent?.type === 'Property' && _node.parent.value === _node && !_node.parent.computed && getKeyName(_node.parent.key) === 'uniforms'
 
 const uniformPrefix = {
   meta: {
@@ -280,7 +280,8 @@ const uniformPrefix = {
 
     return {
       Property(_node) {
-        if (!_node.computed && isUniformCall(_node.value)) check(_node.key, getKeyName(_node.key))
+        if (_node.computed) return
+        if (isUniformCall(_node.value) || isUniformsObject(_node.parent)) check(_node.key, getKeyName(_node.key))
       },
       PropertyDefinition(_node) {
         if (!_node.computed && isUniformCall(_node.value)) check(_node.key, getKeyName(_node.key))

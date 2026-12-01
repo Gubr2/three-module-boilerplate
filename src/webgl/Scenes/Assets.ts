@@ -1,4 +1,4 @@
-import * as THREE from 'three/webgpu'
+import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
@@ -121,7 +121,7 @@ export default class Assets {
 
       _resolve()
 
-      if (this.gl.isDebug) console.log('[WebGPU] [ █ █ █ █     ] -', 'Assets loaded')
+      if (this.gl.isDebug) console.log('[WebGL] [ █ █ █ █     ] -', 'Assets loaded')
     })
   }
 
@@ -133,13 +133,13 @@ export default class Assets {
 
     // Listen to all async promises
     Promise.all(promisesAsync).then(() => {
-      if (this.gl.isDebug) console.log('[WebGPU] [  A S Y N C  ] -', 'Async assets loaded')
+      if (this.gl.isDebug) console.log('[WebGL] [  A S Y N C  ] -', 'Async assets loaded')
     })
 
     // Listen to all promises together
     // ↳ For preloader hiding and transition – to make sure, everything is loaded
     Promise.all([...this.promises, ...promisesAsync]).then(() => {
-      if (this.gl.isDebug) console.log('[WebGPU] [    A L L    ] -', 'All assets loaded')
+      if (this.gl.isDebug) console.log('[WebGL] [    A L L    ] -', 'All assets loaded')
     })
   }
 
@@ -163,7 +163,7 @@ export default class Assets {
         (_result: THREE.Texture) => {
           this.textures[src].copy(_result)
           this.textures[src].colorSpace = THREE.SRGBColorSpace
-          this.textures[src].anisotropy = this.gl.renderer.instance.getMaxAnisotropy()
+          this.textures[src].anisotropy = this.gl.renderer.instance.capabilities.getMaxAnisotropy()
         },
         'dynamic',
       )
@@ -184,7 +184,7 @@ export default class Assets {
         (_result: THREE.VideoTexture) => {
           _result.generateMipmaps = false
           _result.colorSpace = THREE.SRGBColorSpace
-          _result.anisotropy = this.gl.renderer.instance.getMaxAnisotropy()
+          _result.anisotropy = this.gl.renderer.instance.capabilities.getMaxAnisotropy()
           _result.image.loop = true
         },
         'dynamic',
@@ -363,12 +363,12 @@ export default class Assets {
 
     if (!this.gl.isLoaded) this.onProgress?.(this.promisesProgress / this.promises.length)
 
-    if (this.gl.isDebug) console.info(`[WebGPU] [ ${this.promisesProgress}/${this.promises.length} asset loaded ] -`, _path)
+    if (this.gl.isDebug) console.info(`[WebGL] [ ${this.promisesProgress}/${this.promises.length} asset loaded ] -`, _path)
   }
 
   private logAsyncProgress(_path: string) {
     this.promisesAsyncProgress++
 
-    if (this.gl.isDebug) console.info(`[WebGPU] [ ${this.promisesAsyncProgress}/${this.promisesAsync.length} async asset loaded ] -`, _path)
+    if (this.gl.isDebug) console.info(`[WebGL] [ ${this.promisesAsyncProgress}/${this.promisesAsync.length} async asset loaded ] -`, _path)
   }
 }

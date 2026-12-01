@@ -1,5 +1,4 @@
-import * as THREE from 'three/webgpu'
-import { uv, vec3 } from 'three/tsl'
+import * as THREE from 'three'
 
 import Gl from '../Gl'
 
@@ -20,10 +19,23 @@ export default class Materials {
     Sample
   */
   setSampleMaterial(_mesh: THREE.Mesh) {
-    const material = new THREE.MeshBasicNodeMaterial()
+    _mesh.material = new THREE.ShaderMaterial({
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
 
-    material.colorNode = vec3(uv(), 0.0)
+        void main() {
+          vUv = uv;
 
-    _mesh.material = material
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv;
+
+        void main() {
+          gl_FragColor = vec4(vUv, 0.0, 1.0);
+        }
+      `,
+    })
   }
 }

@@ -18,7 +18,7 @@ gl.setup()
 
 `setup()` checks for WebGL 2 (otherwise it adds `webgl-not-available` to `<html>`, reports progress `1` and stops), detects the GPU tier with `Performance`, builds the utils, the composite scene and camera, `Renderer`, `Debug` (only with `?debug`), `Manager` and `Materials`, binds resize, then starts `load()` without awaiting it.
 
-`load()` awaits `renderer.init()` (the backend is only known after it, and `KTX2Loader.detectSupport()` needs it), builds `Assets`, awaits the mandatory assets, then `init()`: `manager.init()` adds the scenes, `renderer.compile()` compiles them, async assets start and `update` is added to the gsap ticker. `isLoaded` is set and `onReady` fires last.
+`load()` awaits `gl.debug.ready` (with `?debug`), builds `Assets`, awaits the mandatory assets, then `init()`: `manager.init()` adds the scenes, `renderer.compile()` compiles them, async assets start and `update` is added to the gsap ticker. `isLoaded` is set and `onReady` fires last.
 
 Per frame: `time` → `manager.update()` (scene logic) → `renderer.update()` (all rendering) → `mouse.update()`. Nothing runs while `isCompiling` is true.
 
@@ -40,7 +40,7 @@ Compilation steps are counted before compiling: `Renderer.compile(onProgress)` r
 
 Scenes created with `deferredCompile: true` are skipped there and compiled one after another by `compileDeferred()`, which is not awaited. `Gl.init()` and `Manager.replace()` return once the mandatory set is ready and frames are drawn meanwhile. Use it for scenes below the fold; if one scrolls in first, three compiles it on that frame. Deferred scenes are not part of the progress total, and one disposed before its turn is skipped.
 
-`compileAsync()` reads the bound render target while it builds nodes, after yielding to the main thread. Two guards keep frames and compiles from fighting over it: `Renderer.update()` starts every frame on `null` and restores the bound target when it ends, and `compileScene()` runs through `compileQueue`, so only one compile has a target bound at a time.
+`compileAsync()` reads the bound render target to pick each program's output colour space and tone mapping. Two guards keep frames and compiles from fighting over it: `Renderer.update()` starts every frame on `null` and restores the bound target when it ends, and `compileScene()` runs through `compileQueue`, so only one compile has a target bound at a time.
 
 ## Two-stage render
 
@@ -49,7 +49,7 @@ Nothing draws to the screen directly. `Renderer.update()`:
 1. walks `manager.sceneInstances` and calls each `renderPipeline()`, which renders that scene into its own render target;
 2. renders `gl.scene`, a flat composite scene holding one `renderPlane` per scene instance, through a fixed orthographic camera.
 
-A `renderPlane` is a unit plane whose `vertexNode` maps it into clip space from its DOM element's bounds (`uScale`, `uPosition`), which is what puts the scene exactly where its element sits on the page. `frustumCulled` and `matrixAutoUpdate` are off; those uniforms are the only thing positioning it.
+A `renderPlane` is a unit plane whose vertex shader maps it into clip space from its DOM element's bounds (`uScale`, `uPosition`), which is what puts the scene exactly where its element sits on the page. `frustumCulled` and `matrixAutoUpdate` are off; those uniforms are the only thing positioning it.
 
 A canvas keeps its last frame, so when no scene is rendering the canvas is cleared once and then left alone.
 
@@ -58,7 +58,7 @@ A canvas keeps its last frame, so when no scene is rendering the canvas is clear
 The mode is picked from the number of canvases passed to `Gl`:
 
 - **One canvas**: the renderer draws straight into it. `gl.camera` has every layer enabled, so `scene.params.layer` is ignored.
-- **Two or more**: the renderer draws into an `OffscreenCanvas`, and each canvas is a layer. `scene.params.layer` (default `0`) is the index of the canvas the scene is composited onto, in the order passed to `Gl`. Each frame `gl.camera.layers` is set to one layer at a time and `gl.scene` is rendered once per canvas that has a scene rendering. On WebGPU each canvas has its own `CanvasTarget`. On the WebGL backend the offscreen frame is copied into each canvas with `transferToImageBitmap()` into a `bitmaprenderer` context, or `drawImage()` into a 2D context where that is unavailable.
+- **Two or more**: the renderer draws into an `OffscreenCanvas`, and each canvas is a layer. `scene.params.layer` (default `0`) is the index of the canvas the scene is composited onto, in the order passed to `Gl`. Each frame `gl.camera.layers` is set to one layer at a time and `gl.scene` is rendered once per canvas that has a scene rendering. After each render the offscreen frame is copied into that canvas with `transferToImageBitmap()` into a `bitmaprenderer` context, or `drawImage()` into a 2D context where that is unavailable.
 
 In multi-canvas mode the renderer does not style the canvases beyond their width and height. Stack them in CSS (`position: fixed` on each, later canvases above earlier ones).
 
@@ -80,7 +80,7 @@ With `isFollowingDom: true` a scene renders only while its element is in the vie
 
 | Param                  | Default    | Effect                                                                     |
 | ---------------------- | ---------- | -------------------------------------------------------------------------- |
-| `id`                   | required   | Scene name, used for the Inspector folder                                  |
+| `id`                   | required   | Scene name, used for the lil-gui folder                                    |
 | `dom`, `endDom`        |            | Element (and range end) the scene follows                                  |
 | `isFollowingDom`       | `false`    | Follow `dom` and render only while it is in view                           |
 | `layer`                | `0`        | Canvas index in multi-canvas mode, ignored with one canvas                 |
