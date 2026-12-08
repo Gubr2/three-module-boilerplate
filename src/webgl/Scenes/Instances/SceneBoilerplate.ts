@@ -1,15 +1,13 @@
 import * as THREE from 'three/webgpu'
 
 import _Scene, { SceneParams } from './_Scene'
-import { getSampleMaterial } from '../Materials'
 import { Fn, float, vec2, vec4, uv, texture, uniform, positionLocal } from 'three/tsl'
 
 export default class extends _Scene {
   scene: THREE.Scene
   renderTarget: THREE.RenderTarget
   camera: THREE.PerspectiveCamera
-  model?: THREE.Mesh
-  materialSample!: ReturnType<typeof getSampleMaterial>
+  model?: THREE.Mesh<THREE.PlaneGeometry, ReturnType<typeof this.gl.materials.getSampleMaterial>>
   interface: Record<string, any>
   uniformsRenderPlane: Record<string, any>
 
@@ -98,9 +96,7 @@ export default class extends _Scene {
   }
 
   setModels() {
-    this.materialSample = getSampleMaterial()
-
-    this.model = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.materialSample)
+    this.model = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.gl.materials.getSampleMaterial())
 
     this.scene.add(this.model)
   }
@@ -140,9 +136,11 @@ export default class extends _Scene {
   update() {
     if (!this.state.isRendering) return
 
-    if (this.model) this.model.position.y = Math.sin(this.gl.time.elapsed)
-
-    this.materialSample.uniforms.uBlue.value = Math.sin(this.gl.time.elapsed) * 0.5 + 0.5
+    if (this.model) {
+      this.model.position.y = Math.sin(this.gl.time.elapsed)
+      this.model.material.uniforms.uBlue.value = Math.sin(this.gl.time.elapsed) * 0.5 + 0.5
+    }
+    // this.materialSample.uniforms.uBlue.value = Math.sin(this.gl.time.elapsed) * 0.5 + 0.5
   }
 
   dispose() {

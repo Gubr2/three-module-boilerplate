@@ -1,18 +1,34 @@
 import * as THREE from 'three/webgpu'
 import { uniform, uv, vec3 } from 'three/tsl'
 
-/*
-  Sample
-  ↳ No uniform cloning supported
-*/
-export function getSampleMaterial() {
-  const uniforms = {
-    uBlue: uniform(0),
+import Gl from '../Gl'
+
+export default class Materials {
+  gl: Gl
+  settings: Record<string, any>
+
+  constructor() {
+    this.gl = new Gl()
+
+    /*
+      Settings
+    */
+    this.settings = {}
   }
 
-  const material = new THREE.MeshBasicNodeMaterial()
+  /*
+    Sample
+    ↳ No uniform cloning supported
+  */
+  getSampleMaterial() {
+    const uniforms = {
+      uBlue: uniform(0),
+    }
 
-  material.colorNode = vec3(uv(), uniforms.uBlue)
+    const material = new THREE.MeshBasicNodeMaterial()
 
-  return Object.assign(material, { uniforms })
+    material.colorNode = vec3(uv(), uniforms.uBlue)
+
+    return Object.assign(material, { uniforms })
+  }
 }

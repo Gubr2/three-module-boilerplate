@@ -16,7 +16,7 @@ gl.setup()
 
 ## Boot sequence
 
-`setup()` checks for WebGL 2 (otherwise it adds `webgl-not-available` to `<html>`, reports progress `1` and stops), detects the GPU tier with `Performance`, builds the utils, the composite scene and camera, `Renderer`, `Debug` (only with `?debug`) and `Manager`, binds resize, then starts `load()` without awaiting it.
+`setup()` checks for WebGL 2 (otherwise it adds `webgl-not-available` to `<html>`, reports progress `1` and stops), detects the GPU tier with `Performance`, builds the utils, the composite scene and camera, `Renderer`, `Debug` (only with `?debug`), `Manager` and `Materials`, binds resize, then starts `load()` without awaiting it.
 
 `load()` awaits `renderer.init()` (the backend is only known after it, and `KTX2Loader.detectSupport()` needs it), builds `Assets`, awaits the mandatory assets, then `init()`: `manager.init()` adds the scenes, `renderer.compile()` compiles them, async assets start and `update` is added to the gsap ticker. `isLoaded` is set and `onReady` fires last.
 

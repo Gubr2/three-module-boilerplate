@@ -39,7 +39,7 @@ Keep as-is unless there is a reason to change:
 Change:
 
 - `this.interface`: every tunable value of the scene (sizes, strengths, colours, durations). Read it as `this.interface.x` everywhere, never through a local alias.
-- `setModels()`: the actual content. Build its materials as exported `get<Name>Material()` functions in `Scenes/Materials.ts`, following `getSampleMaterial()`; the material carries its uniforms and the scene changes them through `material.uniforms` (see `Docs/materials.md`).
+- `setModels()`: the actual content. Build its materials as `get<Name>Material()` methods in `Scenes/Materials.ts`, called through `this.gl.materials`, following `getSampleMaterial()`; the material carries its uniforms and the scene changes them through `material.uniforms` (see `Docs/materials.md`).
 - The camera, if the scene needs a different one.
 - `update()`: keep `if (!this.state.isRendering) return` as the first line, then per-frame animation driven by `this.gl.time.elapsed` / `.delta`.
 - `resize()`: `super.resize()` first, then resize the render target, update `uPosition.value.x` and `uScale.value`, and update the camera. Leave `uPosition.value.y` to the scroll tweens.
