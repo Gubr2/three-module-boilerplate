@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 
 import _Scene, { SceneParams } from './_Scene'
+import { getSampleMaterial } from '../Materials'
 import { Fn, float, vec2, vec4, uv, texture, uniform, positionLocal } from 'three/tsl'
 
 export default class extends _Scene {
@@ -96,9 +97,7 @@ export default class extends _Scene {
   }
 
   setModels() {
-    this.model = new THREE.Mesh(new THREE.PlaneGeometry(1, 1))
-
-    this.gl.materials.setSampleMaterial(this.model)
+    this.model = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), getSampleMaterial())
 
     this.scene.add(this.model)
   }

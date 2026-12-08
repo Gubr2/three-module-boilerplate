@@ -16,7 +16,6 @@ import Debug from './Utils/Debug'
 
 import Assets from './Scenes/Assets'
 import Manager from './Scenes/Manager'
-import Materials from './Scenes/Materials'
 
 interface Params {
   canvases: HTMLCanvasElement[]
@@ -47,7 +46,6 @@ export default class Gl {
   misc!: Misc
   performance!: Performance
   debug?: Debug
-  materials!: Materials
   events!: Record<string, () => void>
   progress: number = 0
   progressWeights = { assets: 0.6, compile: 0.4 }
@@ -144,11 +142,6 @@ export default class Gl {
       Scene Manager
     */
     this.manager = new Manager()
-
-    /*
-      Materials
-    */
-    this.materials = new Materials()
 
     /*
       Functions
