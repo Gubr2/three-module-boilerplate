@@ -9,6 +9,7 @@ export default class extends _Scene {
   renderTarget: THREE.RenderTarget
   camera: THREE.PerspectiveCamera
   model?: THREE.Mesh
+  materialSample!: ReturnType<typeof getSampleMaterial>
   interface: Record<string, any>
   uniformsRenderPlane: Record<string, any>
 
@@ -97,7 +98,9 @@ export default class extends _Scene {
   }
 
   setModels() {
-    this.model = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), getSampleMaterial())
+    this.materialSample = getSampleMaterial()
+
+    this.model = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.materialSample)
 
     this.scene.add(this.model)
   }
@@ -138,6 +141,8 @@ export default class extends _Scene {
     if (!this.state.isRendering) return
 
     if (this.model) this.model.position.y = Math.sin(this.gl.time.elapsed)
+
+    this.materialSample.uniforms.uBlue.value = Math.sin(this.gl.time.elapsed) * 0.5 + 0.5
   }
 
   dispose() {
