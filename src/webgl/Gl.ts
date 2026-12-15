@@ -1,22 +1,13 @@
 import WebGL from 'three/addons/capabilities/WebGL.js'
-import * as THREE from 'three/webgpu'
 import gsap from 'gsap'
 import ScrollTrigger from 'gsap/ScrollTrigger'
-
-import Renderer from './Renderer'
 
 import Time from './Utils/Time'
 import Sizes from './Utils/Sizes'
 import Mouse from './Utils/Mouse'
-import ShaderChunks from './Utils/ShaderChunks'
-import Dispose from './Utils/Dispose'
-import Misc from './Utils/Misc'
 import Performance from './Utils/Performance'
-import Debug from './Utils/Debug'
-
-import Assets from './Scenes/Assets'
-import Manager from './Scenes/Manager'
-import Materials from './Scenes/Materials'
+import DomManager from './Dom/DomManager'
+import type { MainToWorkerMessage, WorkerToMainMessage } from './Worker/Protocol'
 
 interface Params {
   canvases: HTMLCanvasElement[]
@@ -30,31 +21,24 @@ export default class Gl {
   isDebug: boolean = false
   params?: Params
   isLoaded: boolean = false
-  isCompiling: boolean = false
+  isWorkerBusy: boolean = false
   didResizedBeforeWebglLoaded: boolean = false
   canvases!: HTMLCanvasElement[]
   assetsPath!: string
   time!: Time
   sizes!: Sizes
   mouse!: Mouse
-  shaderChunks!: ShaderChunks
-  dispose!: Dispose
-  renderer!: Renderer
-  scene!: THREE.Scene
-  camera!: THREE.Camera
-  manager!: Manager
-  assets!: Assets
-  misc!: Misc
   performance!: Performance
-  debug?: Debug
-  materials!: Materials
-  events!: Record<string, () => void>
+  manager!: DomManager
+  worker: Worker | null = null
+  events!: {
+    resize: () => void
+    update: () => void
+    workerMessage: (_event: MessageEvent<WorkerToMainMessage>) => void
+  }
   progress: number = 0
-  progressWeights = { assets: 0.6, compile: 0.4 }
   onProgress?: (_progress: number) => void
   onReady?: () => void
-
-  // Change before production to remove debug and all its dependencies from being imported
   isProd: boolean = false
 
   constructor(_params?: Params) {
@@ -75,10 +59,10 @@ export default class Gl {
 
   async setup(): Promise<void> {
     /*
-      WebGL 2.0 Check
+      Capability Check
     */
-    if (!WebGL.isWebGL2Available()) {
-      console.warn('[WebGPU] [   (╯︵╰,)   ] -', 'WebGL 2.0 is not available - initializing fallback.')
+    if (!WebGL.isWebGL2Available() || typeof Worker === 'undefined' || typeof HTMLCanvasElement.prototype.transferControlToOffscreen !== 'function') {
+      console.warn('[WebGPU] [   (╯︵╰,)   ] -', 'WebGL 2.0 or OffscreenCanvas Worker is not available - initializing fallback.')
 
       document.documentElement.classList.add('webgl-not-available')
 
@@ -90,7 +74,7 @@ export default class Gl {
     this.setProgress(0)
 
     /*
-      Get Debug
+      Debug
     */
     this.urlParams = new URLSearchParams(window.location.search)
     this.isDebug = this.urlParams.has('debug') && !this.isProd
@@ -99,13 +83,14 @@ export default class Gl {
       Flags
     */
     this.isLoaded = false
+    this.isWorkerBusy = false
     this.didResizedBeforeWebglLoaded = false
 
     /*
-      Canvases
+      Canvases & Paths
     */
     this.canvases = this.params?.canvases ?? []
-    this.assetsPath = this.params?.assetsPath ?? ''
+    this.assetsPath = new URL(this.params?.assetsPath ?? '', new URL('./', window.location.origin + window.location.pathname)).href
 
     /*
       Performance
@@ -113,45 +98,29 @@ export default class Gl {
     this.performance = new Performance()
     await this.performance.init()
 
+    if (this.isDebug) {
+      console.log('[WebGPU] [  G P U  ] -', `Tier ${this.performance.tier?.tier} (${this.performance.tier?.type})`, this.performance.tier?.gpu ?? 'unknown GPU', this.performance.tier)
+    }
+
     /*
       Utils
     */
     this.time = new Time()
     this.sizes = new Sizes()
     this.mouse = new Mouse()
-    this.shaderChunks = new ShaderChunks()
-    this.dispose = new Dispose()
-    this.misc = new Misc()
 
     /*
-      Scene & Camera
+      DOM Manager
     */
-    this.scene = new THREE.Scene()
-    this.scene.name = 'Main Scenes Composer (this.gl.scene)'
-    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+    this.manager = new DomManager()
 
     /*
-      Renderer
+      Canvas CSS Sizes
     */
-    this.renderer = new Renderer()
+    this.resizeCanvases()
 
     /*
-      Debug
-    */
-    if (this.isDebug) this.debug = new Debug()
-
-    /*
-      Scene Manager
-    */
-    this.manager = new Manager()
-
-    /*
-      Materials
-    */
-    this.materials = new Materials()
-
-    /*
-      Functions
+      Events
     */
     this.events = {
       resize: () => {
@@ -162,72 +131,65 @@ export default class Gl {
         }
       },
       update: () => this.update(),
+      workerMessage: (_event: MessageEvent<WorkerToMainMessage>) => this.onWorkerMessage(_event.data),
     }
 
     window.addEventListener('resize', this.events.resize)
 
     /*
-      Load
+      Worker
     */
-    void this.load()
+    const offscreenCanvases = this.canvases.map((_canvas) => _canvas.transferControlToOffscreen())
+
+    this.worker = new Worker(new URL('./Worker/Entry.ts', import.meta.url), { type: 'module' })
+    this.worker.addEventListener('message', this.events.workerMessage)
+
+    this.postToWorker(
+      {
+        type: 'init',
+        canvases: offscreenCanvases,
+        assetsPath: this.assetsPath,
+        isDebug: this.isDebug,
+        isProd: this.isProd,
+        sizes: this.sizes.getSnapshot(),
+        tier: this.performance.tier,
+        sceneDoms: this.manager.getInitStates(),
+        dynamicTextures: this.manager.collectDynamicTextures(),
+      },
+      offscreenCanvases,
+    )
   }
 
-  async load(): Promise<void> {
-    await this.debug?.ready
-    await this.renderer.init()
+  /*
+    Worker Messaging
+  */
+  postToWorker(_message: MainToWorkerMessage, _transfer?: Transferable[]): void {
+    if (!this.worker) return
 
-    /*
-      Assets
-    */
-    this.assets = new Assets()
-    this.assets.onProgress = (_progress) => this.setProgress(_progress * this.progressWeights.assets)
+    if (_transfer) this.worker.postMessage(_message, _transfer)
+    else this.worker.postMessage(_message)
+  }
 
-    await this.assets.load()
+  onWorkerMessage(_message: WorkerToMainMessage): void {
+    if (_message.type === 'progress') {
+      this.setProgress(_message.progress)
+    } else if (_message.type === 'ready') {
+      this.isLoaded = true
 
-    this.setProgress(this.progressWeights.assets)
+      gsap.ticker.add(this.events.update)
 
-    await this.init()
+      this.onReady?.()
 
-    this.isLoaded = true
-
-    this.onReady?.()
-
-    /*
-      Fix accidental rescale before webgl is loaded
-    */
-    if (this.didResizedBeforeWebglLoaded) {
-      this.resize()
-    } else {
-      ScrollTrigger.refresh()
+      if (this.didResizedBeforeWebglLoaded) {
+        this.resize()
+      } else {
+        ScrollTrigger.refresh()
+      }
+    } else if (_message.type === 'frameDone') {
+      this.isWorkerBusy = false
+    } else if (_message.type === 'replaced') {
+      this.manager.resolveReplace(_message.lockedIds)
     }
-  }
-
-  async init(): Promise<void> {
-    /*
-      Add scenes
-    */
-    this.manager.init()
-
-    /*
-      Precompile active scenes
-    */
-    await this.renderer.compile((_progress) => this.setProgress(this.progressWeights.assets + _progress * this.progressWeights.compile))
-
-    this.setProgress(1)
-
-    if (this.isDebug) console.log('[WebGPU] [  W O R L D  ] -', 'Compiled')
-
-    /*
-      Load async assets after compilation
-    */
-    this.assets.loadAsync()
-
-    /*
-      Start tick
-    */
-    gsap.ticker.add(this.events.update)
-
-    if (this.isDebug) console.log('[WebGPU] [ █ █ █ █ █ █ ] -', 'Initialized')
   }
 
   /*
@@ -239,40 +201,81 @@ export default class Gl {
     this.onProgress?.(this.progress)
   }
 
+  /*
+    Update
+  */
   update(): void {
-    if (this.isLoaded && !this.isCompiling) {
-      this.time.update()
-      this.manager.update()
-      this.renderer.update()
-      this.mouse.update()
-    }
+    if (!this.isLoaded) return
+
+    this.time.update()
+    this.mouse.update()
+
+    if (this.isWorkerBusy) return
+
+    this.isWorkerBusy = true
+
+    this.postToWorker({
+      type: 'frame',
+      elapsed: this.time.elapsed,
+      delta: this.time.delta,
+      mouse: this.mouse.getSnapshot(),
+      scenes: this.manager.getFrameStates(),
+    })
   }
 
-  destroy(): void {
-    this.isLoaded = false
-
-    if (this.events) {
-      gsap.ticker.remove(this.events.update)
-      window.removeEventListener('resize', this.events.resize)
-    }
-
-    this.manager?.destroy()
-    this.mouse?.dispose()
-    this.renderer?.instance.dispose()
-
-    instance = null
+  /*
+    Resize
+  */
+  resizeCanvases(): void {
+    this.canvases.forEach((_canvas) => {
+      _canvas.style.width = `${this.sizes.width}px`
+      _canvas.style.height = `${this.sizes.height}px`
+    })
   }
 
   resize(): void {
     this.sizes.resize()
+    this.resizeCanvases()
 
     if (this.isLoaded) {
-      this.renderer.resize()
       this.manager.resize()
     }
 
     this.mouse.resize()
 
     ScrollTrigger.refresh()
+
+    if (this.isLoaded) {
+      this.postToWorker({
+        type: 'resize',
+        sizes: this.sizes.getSnapshot(),
+        scenes: this.manager.getResizeStates(),
+      })
+    }
+  }
+
+  /*
+    Destroy
+  */
+  destroy(): void {
+    this.isLoaded = false
+    this.isWorkerBusy = false
+
+    if (this.events) {
+      gsap.ticker.remove(this.events.update)
+      window.removeEventListener('resize', this.events.resize)
+      this.worker?.removeEventListener('message', this.events.workerMessage)
+    }
+
+    this.manager?.destroy()
+    this.mouse?.dispose()
+
+    if (this.worker) {
+      this.postToWorker({ type: 'destroy' })
+      this.worker.terminate()
+      this.worker = null
+    }
+
+    instance = null
   }
 }

@@ -1,4 +1,5 @@
 import Gl from '../Gl'
+import type { SizesSnapshot } from '../Worker/Protocol'
 
 export default class Sizes {
   gl: Gl
@@ -70,5 +71,22 @@ export default class Sizes {
 
   resize() {
     this.set()
+  }
+
+  getSnapshot(): SizesSnapshot {
+    return {
+      breakpoints: {
+        tablet: this.breakpoints.tablet,
+        mobile: this.breakpoints.mobile,
+      },
+      width: this.width,
+      height: this.height,
+      pixelRatio: this.pixelRatio,
+      aspect: this.aspect,
+      isTouchDevice: this.isTouchDevice,
+      isDesktop: this.isDesktop,
+      isTablet: this.isTablet,
+      isMobile: this.isMobile,
+    }
   }
 }

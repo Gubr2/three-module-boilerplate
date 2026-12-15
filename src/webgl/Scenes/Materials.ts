@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { uniform, uv, vec3 } from 'three/tsl'
 
-import Gl from '../Gl'
+import Gl from '../Worker/Gl'
 
 export default class Materials {
   gl: Gl

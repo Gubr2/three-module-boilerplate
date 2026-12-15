@@ -15,5 +15,8 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: true,
   },
+  worker: {
+    format: 'es',
+  },
   plugins: [],
 })

@@ -1,6 +1,7 @@
 import { Vector2, MathUtils } from 'three/webgpu'
 
 import Gl from '../Gl'
+import type { MouseSnapshot } from '../Worker/Protocol'
 
 interface Params {
   limitToBounds: boolean
@@ -313,6 +314,35 @@ export default class Mouse {
 
     // Set Normalized Previous
     this.normalized.previous.copy(this.normalized.current)
+  }
+
+  getSnapshot(): MouseSnapshot {
+    return {
+      width: this.width,
+      height: this.height,
+      isMouseHolding: this.isMouseHolding,
+      isMouseMoved: this.isMouseMoved,
+      defaultX: this.default.x,
+      defaultY: this.default.y,
+      normalizedCurrentX: this.normalized.current.x,
+      normalizedCurrentY: this.normalized.current.y,
+      normalizedPreviousX: this.normalized.previous.x,
+      normalizedPreviousY: this.normalized.previous.y,
+      directionX: this.direction.x,
+      directionY: this.direction.y,
+      paceDefault: this.pace.default,
+      paceSeparatedX: this.pace.separated.x,
+      paceSeparatedY: this.pace.separated.y,
+      dragStartX: this.drag.start.x,
+      dragStartY: this.drag.start.y,
+      dragDistanceDefault: this.drag.distance.default,
+      dragDistanceSeparatedX: this.drag.distance.separated.x,
+      dragDistanceSeparatedY: this.drag.distance.separated.y,
+      dragSide: this.drag.side,
+      dragPaceDefault: this.drag.pace.default,
+      dragPaceSeparatedX: this.drag.pace.separated.x,
+      dragPaceSeparatedY: this.drag.pace.separated.y,
+    }
   }
 
   dispose() {

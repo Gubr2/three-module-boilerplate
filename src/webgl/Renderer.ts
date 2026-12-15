@@ -1,13 +1,13 @@
 import * as THREE from 'three/webgpu'
 
-import Gl from './Gl'
+import Gl from './Worker/Gl'
 import type _Scene from './Scenes/Instances/_Scene'
 
 type LayerCanvas = {
   layer: number
-  element: HTMLCanvasElement
+  element: OffscreenCanvas
   target: THREE.CanvasTarget
-  ctx: ImageBitmapRenderingContext | CanvasRenderingContext2D | null
+  ctx: ImageBitmapRenderingContext | OffscreenCanvasRenderingContext2D | null
   isCleared: boolean
 }
 
@@ -55,7 +55,7 @@ export default class Renderer {
       Instance
     */
     this.instance = new THREE.WebGPURenderer({
-      canvas: this.isMultiCanvas ? ((this.offscreenCanvas ?? undefined) as HTMLCanvasElement | undefined) : this.gl.canvases[0],
+      canvas: (this.isMultiCanvas ? (this.offscreenCanvas ?? undefined) : this.gl.canvases[0]) as unknown as HTMLCanvasElement | undefined,
       powerPreference: 'high-performance',
       alpha: true,
       antialias: false,
@@ -66,7 +66,7 @@ export default class Renderer {
     this.instance.debug.checkShaderErrors = !this.gl.isProd
 
     this.instance.setPixelRatio(this.gl.sizes.pixelRatio)
-    this.instance.setSize(this.gl.sizes.width, this.gl.sizes.height, !this.isMultiCanvas)
+    this.instance.setSize(this.gl.sizes.width, this.gl.sizes.height, false)
 
     /*
       Compile Camera
@@ -80,7 +80,13 @@ export default class Renderer {
     if (this.isMultiCanvas) {
       this.offscreenTarget = this.instance.getCanvasTarget()
 
-      this.layerCanvases = this.gl.canvases.map((_element, _index) => ({ layer: _index, element: _element, target: new THREE.CanvasTarget(_element), ctx: null, isCleared: false }))
+      this.layerCanvases = this.gl.canvases.map((_element, _index) => ({
+        layer: _index,
+        element: _element,
+        target: new THREE.CanvasTarget(_element as unknown as HTMLCanvasElement),
+        ctx: null,
+        isCleared: false,
+      }))
 
       this.layerCanvases.forEach((_canvas) => this.resizeLayerCanvas(_canvas))
     } else {
@@ -111,7 +117,7 @@ export default class Renderer {
     this.canUseBitmapTransfer = typeof this.offscreenCanvas.transferToImageBitmap === 'function' && typeof ImageBitmapRenderingContext !== 'undefined'
   }
 
-  getCopyCtx(_canvas: HTMLCanvasElement) {
+  getCopyCtx(_canvas: OffscreenCanvas) {
     if (this.canUseBitmapTransfer) {
       const ctx = _canvas.getContext('bitmaprenderer')
 
@@ -334,7 +340,7 @@ export default class Renderer {
   copyOffscreenTo(_canvas: LayerCanvas) {
     if (_canvas.ctx instanceof ImageBitmapRenderingContext && this.offscreenCanvas) {
       _canvas.ctx.transferFromImageBitmap(this.offscreenCanvas.transferToImageBitmap())
-    } else if (_canvas.ctx instanceof CanvasRenderingContext2D) {
+    } else if (_canvas.ctx && 'drawImage' in _canvas.ctx) {
       _canvas.ctx.globalCompositeOperation = 'copy'
       _canvas.ctx.drawImage(this.instance.domElement as unknown as CanvasImageSource, 0, 0, _canvas.element.width, _canvas.element.height)
     }
@@ -343,7 +349,7 @@ export default class Renderer {
   clearCopy(_canvas: LayerCanvas) {
     if (_canvas.ctx instanceof ImageBitmapRenderingContext) {
       _canvas.ctx.transferFromImageBitmap(null)
-    } else if (_canvas.ctx instanceof CanvasRenderingContext2D) {
+    } else if (_canvas.ctx && 'clearRect' in _canvas.ctx) {
       _canvas.ctx.clearRect(0, 0, _canvas.element.width, _canvas.element.height)
     }
   }
@@ -365,8 +371,6 @@ export default class Renderer {
 
   resizeLayerCanvas(_canvas: LayerCanvas) {
     _canvas.target.setDrawingBufferSize(this.gl.sizes.width, this.gl.sizes.height, this.gl.sizes.pixelRatio)
-    _canvas.element.style.width = `${this.gl.sizes.width}px`
-    _canvas.element.style.height = `${this.gl.sizes.height}px`
     _canvas.isCleared = false
   }
 
@@ -375,7 +379,7 @@ export default class Renderer {
   */
   resize() {
     this.instance.setPixelRatio(this.gl.sizes.pixelRatio)
-    this.instance.setSize(this.gl.sizes.width, this.gl.sizes.height, !this.isMultiCanvas)
+    this.instance.setSize(this.gl.sizes.width, this.gl.sizes.height, false)
 
     this.layerCanvases.forEach((_canvas) => this.resizeLayerCanvas(_canvas))
 

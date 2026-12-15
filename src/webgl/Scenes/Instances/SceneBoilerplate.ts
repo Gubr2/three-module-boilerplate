@@ -77,22 +77,14 @@ export default class extends _Scene {
     */
     this.setModels()
 
-    /* 
+    /*
       Init scroll functions
     */
     if (this.params?.isFollowingDom) {
       this.setDefaultScroll({
-        renderPlane: this.renderPlane,
         uniformsRenderPlane: this.uniformsRenderPlane,
-        trigger: this.params.dom,
-        endTrigger: this.params.endDom,
       })
     }
-
-    /* 
-      Debug
-    */
-    if (this.gl.isDebug) this.setDebug()
   }
 
   setModels() {

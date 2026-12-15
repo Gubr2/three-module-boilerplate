@@ -1,59 +1,31 @@
-import ScrollTrigger from 'gsap/ScrollTrigger'
-
-import Gl from '../Gl'
+import Gl from '../Worker/Gl'
+import type { DynamicTexture, SceneDomInit, SceneFrameState, SceneResizeState } from '../Worker/Protocol'
 
 import _Scene from './Instances/_Scene'
 import SceneBoilerplate from './Instances/SceneBoilerplate'
 
-interface SceneDom {
-  id: string
-  name: string | undefined
-  dom: HTMLElement
-  endDom: HTMLElement | null
-}
-
 export default class Manager {
   gl: Gl
-  sceneInstances!: Record<string, _Scene>
-  debugFolder: any
+  sceneInstances: Record<string, _Scene>
+  sceneDoms: SceneDomInit[]
 
-  sceneDoms: SceneDom[]
-
-  constructor() {
+  constructor(_sceneDoms: SceneDomInit[]) {
     this.gl = new Gl()
-
-    /* 
-      Scenes
-    */
-    this.sceneDoms = []
+    this.sceneDoms = _sceneDoms
     this.sceneInstances = {}
-
-    // Get scene DOMs on first init
-    this.getSceneDoms()
   }
 
   init() {
-    // Debug (first to expose the folder)
-    if (this.gl.isDebug) this.setDebug()
-
-    // Add scenes
     this.add()
   }
 
-  setDebug() {
-    this.debugFolder = this.gl.debug?.inspector.createParameters('Scenes').close()
-
-    this.debugFolder.addButton({ add: () => this.add() }, 'add').name('Add All')
-    this.debugFolder.addButton({ dispose: () => this.dispose() }, 'dispose').name('Dispose All')
-  }
-
   add() {
-    this.sceneDoms.forEach((_scene, _index) => {
+    this.sceneDoms.forEach((_scene) => {
       switch (_scene.name) {
         case 'boilerplate':
           this.sceneInstances[_scene.id] = new SceneBoilerplate({
-            dom: _scene.dom,
-            endDom: _scene.endDom,
+            bounds: _scene.bounds,
+            isScrollBelow: _scene.isScrollBelow,
             isFollowingDom: true,
             id: _scene.name,
             layer: 0,
@@ -71,44 +43,18 @@ export default class Manager {
     }
   }
 
-  getSceneDoms() {
-    this.sceneDoms = Array.from(document.querySelectorAll<HTMLElement>('[data-gl-scene], [data-gl-scene-start]'))
-      .map((_scene): SceneDom | null => {
-        // If it comes from a start
-        const hasStart = _scene.dataset.glSceneStart
+  async replace(_sceneDoms: SceneDomInit[], _dynamicTextures: DynamicTexture[]): Promise<string[]> {
+    this.sceneDoms = _sceneDoms
 
-        // Check if there is an end
-        let end: HTMLElement | null = null
-
-        if (hasStart) {
-          end = document.querySelector<HTMLElement>(`[data-gl-scene-end="${_scene.dataset.glSceneStart}"]`)
-
-          // If no end scene found, warn
-          if (!end) {
-            console.warn(`[WebGPU] [Scene: ${_scene.dataset.glSceneStart}] - No end scene found for start scene`)
-
-            return null
-          }
-        }
-
-        // Return the scene object
-        return {
-          id: `${hasStart ? _scene.dataset.glSceneStart : _scene.dataset.glScene}_${crypto.randomUUID()}`,
-          name: hasStart ? _scene.dataset.glSceneStart : _scene.dataset.glScene,
-          dom: _scene,
-          endDom: end,
-        }
-      })
-      // Filter out scenes with start but no end
-      .filter((_scene) => _scene !== null)
-  }
-
-  async replace() {
-    this.getSceneDoms()
-
-    await this.gl.assets.checkSceneDependenciesLoaded([...new Set(this.sceneDoms.map((_scene) => _scene.name).filter((_name) => _name !== undefined))])
+    await this.gl.assets.checkSceneDependenciesLoaded(
+      [...new Set(this.sceneDoms.map((_scene) => _scene.name).filter((_name): _name is string => _name !== undefined))],
+      _dynamicTextures,
+    )
 
     this.dispose()
+
+    const lockedIds = Object.keys(this.sceneInstances)
+
     this.add()
 
     this.gl.isCompiling = true
@@ -117,7 +63,7 @@ export default class Manager {
 
     this.gl.isCompiling = false
 
-    ScrollTrigger.refresh()
+    return lockedIds
   }
 
   dispose() {
@@ -141,7 +87,17 @@ export default class Manager {
     delete this.sceneInstances[_key]
   }
 
-  resize() {
+  syncFrame(_states: SceneFrameState[]) {
+    _states.forEach((_state) => {
+      this.sceneInstances[_state.id]?.syncFrame(_state)
+    })
+  }
+
+  resize(_states: SceneResizeState[]) {
+    _states.forEach((_state) => {
+      this.sceneInstances[_state.id]?.syncResize(_state)
+    })
+
     for (const key in this.sceneInstances) {
       this.sceneInstances[key].resize()
     }
