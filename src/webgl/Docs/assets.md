@@ -9,8 +9,9 @@
 
 Paths are built from `this.path`, which is the `assetsPath` passed to `Gl` (empty by default), so they resolve against the host project's public asset root: `static/` here, as in `this.path + 'textures/noise.webp'`.
 
-`Assets` is built in `Gl.load()` after `renderer.init()`, so `KTX2Loader.detectSupport()` can read the backend. The GLTF, KTX2 and Draco loaders are ready to use:
+`Assets` is built in `Gl.load()` after `renderer.init()`, so `KTX2Loader.detectSupport()` can read the backend. The image, GLTF, KTX2 and Draco loaders are ready to use:
 
+- `imageBitmapLoader` (`Scenes/Assets/ImageBitmapLoader.ts`) wraps three's `ImageBitmapLoader` and returns a `THREE.Texture` holding the decoded `ImageBitmap`, keeping image decoding off the main thread. The bitmap is flipped at decode (`imageOrientation: 'flipY'`, `premultiplyAlpha: 'none'`) and the texture has `flipY = false`, so setting `flipY` or `premultiplyAlpha` on one of these textures has no effect on the WebGL fallback — author the file the way it should be sampled instead.
 - `ktx2Loader` uses the Basis transcoder in `static/basis/`
 - `dracoLoader` uses the WASM decoder in `static/draco/gltf/`, decoded in web workers
 - `gltfLoader` has both attached, so compressed textures and Draco meshes in a `.glb` just work

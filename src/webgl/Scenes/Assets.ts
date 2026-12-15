@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
+import { ImageBitmapLoader } from './Assets/ImageBitmapLoader'
 // import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 // import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js'
 // import { FontLoader } from 'three/examples/jsm/loaders/FontLoader.js'
@@ -13,7 +14,7 @@ type Dependencies = 'all' | string[] | false | 'dynamic'
 
 export default class Assets {
   gl: Gl
-  textureLoader: THREE.TextureLoader
+  imageBitmapLoader: ImageBitmapLoader
   ktx2Loader: KTX2Loader
   dracoLoader: DRACOLoader
   gltfLoader: GLTFLoader
@@ -57,7 +58,7 @@ export default class Assets {
     /* 
       Loaders
     */
-    this.textureLoader = new THREE.TextureLoader()
+    this.imageBitmapLoader = new ImageBitmapLoader()
     this.ktx2Loader = new KTX2Loader().setTranscoderPath(this.path + 'basis/').detectSupport(this.gl.renderer.instance)
     this.dracoLoader = new DRACOLoader().setDecoderPath(this.path + 'draco/gltf/')
     this.gltfLoader = new GLTFLoader().setKTX2Loader(this.ktx2Loader).setDRACOLoader(this.dracoLoader)
@@ -100,7 +101,7 @@ export default class Assets {
       */
       this.customLoader(
         this.path + 'textures/noise.webp',
-        this.textureLoader,
+        this.imageBitmapLoader,
         (_result: THREE.Texture) => {
           this.textures.noise = _result
           this.textures.noise.wrapS = THREE.RepeatWrapping
@@ -159,7 +160,7 @@ export default class Assets {
 
       this.customLoader(
         src,
-        isKtx2 ? this.ktx2Loader : this.textureLoader,
+        isKtx2 ? this.ktx2Loader : this.imageBitmapLoader,
         (_result: THREE.Texture) => {
           this.textures[src].copy(_result)
           this.textures[src].colorSpace = THREE.SRGBColorSpace
