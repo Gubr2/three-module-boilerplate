@@ -22,5 +22,5 @@ A task is done only when all of these hold:
 
 1. `npm run lint` passes with no errors. Fix the code, never disable, ignore or loosen a rule.
 2. `npm run typecheck` passes with no errors, without adding `@ts-ignore`, `@ts-expect-error` or `as any`.
-3. A new or changed scene has been checked in the browser as described in the last step of the add-scene skill.
+3. A new or changed scene has been checked in the browser.
 4. Your report states which of these you ran and what they returned.
